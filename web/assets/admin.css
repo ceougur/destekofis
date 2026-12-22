@@ -58,7 +58,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; white-space: nowrap;
   transition: background .15s, border-color .15s, opacity .15s;
 }
-.btn:disabled { opacity: .55; cursor: progress; }
+.btn:disabled, [aria-busy="true"] { opacity: .55; cursor: progress; }
 .btn-sm { padding: 7px 12px; font-size: 14px; border-radius: 9px; }
 .btn-block { width: 100%; }
 .btn-primary { background: var(--primary); color: var(--on-primary); }
@@ -217,6 +217,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ev.alert b { color: var(--bad); }
 .ev .who { color: var(--primary); font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; font-size: 13.5px; }
 .ev .who:hover { text-decoration: underline; }
+/* Tekrar eden uyarının günleri ve gizlenen eski denemeler: tarayıcının kendi açılır satırı. */
+.ev-days > summary, .old-trials > summary { padding: 8px 0; min-height: 32px; color: var(--primary); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ev-day, .ev .ev-day time { color: var(--muted); font-size: 13.5px; }
+.old-trials .row:first-child { border-top: 0; }
+.attention-missing { margin-top: 10px; }
 
 /* ---------- Pencere ---------- */
 /* Kart ekrana sığmazsa başlık sabit kalır, gövde kartın içinde kaydırılır (görünür kaydırma çubuğu). Kart her zaman ekranda kalır. */

@@ -10,7 +10,7 @@ web/                     Vercel'e yayımlanan kök klasör
   index.html             Tanıtım sayfası (yalnızca demo; lisans satışı yok)
   kvkk.html              KVKK aydınlatma metni (/kvkk)
   admin.html             Operatör merkezi (/admin), parolayla girilir
-  assets/                Site ve operatör merkezi dosyaları (style.css, main.js, admin.css, admin.js, favicon.svg)
+  assets/                Site ve operatör merkezi dosyaları (style.css, main.js, admin.css, admin.js, admin-kurallar.js, favicon.svg)
   api/lisans/v1/         Programın lisans uçları: activate, check, durum; kapi/durum (mobil kapıcı)
   api/operator.mjs       Operatör merkezinin API'si
   api/_lib/              Ortak kod (imza, veritabanı çağrısı); uç değildir
