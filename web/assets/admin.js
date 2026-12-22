@@ -655,24 +655,34 @@
     return `<div class="ev${ALERTS.has(event.type) ? " alert" : ""}${grouped ? " ev-group" : ""}"><time datetime="${esc(first)}">${esc(fmtDateTime(first))}</time><div><b>${esc(eventText(event))}</b>${sub ? `<div class="sub">${sub}</div>` : ""}${days}</div></div>`;
   }
   async function renderOverview(content, current) {
-    const [overview, installations, { items: events }] = await Promise.all([api("overview"), loadInstallations(true), api("events", { limit: EVENT_LIMIT })]);
+    // Liste ya da hareketler okunamazsa yalnız kendi kutusu söyler, sayfanın kalanı durur. Okunan liste önbelleğe yazılmaz: Kullananlar açılırken güncelini kendisi ister.
+    const itemsOf = request => request.then(({ items }) => items, () => null);
+    const [overview, installations, events] = await Promise.all([api("overview"), itemsOf(api("installations")), itemsOf(api("events", { limit: EVENT_LIMIT }))]);
     if (!current()) return;
     const now = new Date();
-    const counts = overviewCounts(installations, now);
+    const counts = overviewCounts(installations || [], now);
+    const listStat = installations ? stat : (view, filter, label) => stat(view, filter, label, "—", "okunamadı; Yenile'ye basın");
     const attention = splitAttention(overview.attention);
-    const recent = overviewEvents(events, now);
+    const recent = overviewEvents(events || [], now);
+    const noEvents = !events
+      ? "Hareketler okunamadı; Yenile'ye basın."
+      : limitReached(events, now)
+        ? "Son 1.000 kayıtta burada gösterilecek hareket yok. Tümü Hareketler sayfasında."
+        : events.length
+          ? "Son 2 ayda hareket yok."
+          : "Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür.";
     content.innerHTML = `
       <div class="page-head">
         <div><h1>Özet</h1><p>Programı kullanan ofislerin ve lisansların genel durumu. Kutulara tıklayınca ilgili liste açılır.</p></div>
         <div class="page-actions"><button class="btn btn-primary" type="button" data-act="new-license">+ Yeni lisans</button></div>
       </div>
       <div class="stats">
-        ${stat("kullananlar", "all", "Programı kullanan", counts.installations, `son 7 günde bağlanan: ${counts.seenLast7Days}`)}
-        ${stat("kullananlar", "trial", "Denemede", counts.trial, counts.trialEndingSoon ? `${counts.trialEndingSoon} tanesi 7 gün içinde bitiyor` : "yakında biten yok", counts.trialEndingSoon ? "warn" : "")}
-        ${stat("kullananlar", "trial_expired", "Denemesi biten", counts.trialExpired, "lisans için aranabilir", counts.trialExpired ? "warn" : "")}
-        ${stat("kullananlar", "licensed", "Lisanslı", counts.licensed, counts.licenseExpired ? `lisansı biten: ${counts.licenseExpired}` : "sorunsuz çalışıyor", "ok")}
+        ${listStat("kullananlar", "all", "Programı kullanan", counts.installations, `son 7 günde bağlanan: ${counts.seenLast7Days}`)}
+        ${listStat("kullananlar", "trial", "Denemede", counts.trial, counts.trialEndingSoon ? `${counts.trialEndingSoon} tanesi 7 gün içinde bitiyor` : "yakında biten yok", counts.trialEndingSoon ? "warn" : "")}
+        ${listStat("kullananlar", "trial_expired", "Denemesi biten", counts.trialExpired, "lisans için aranabilir", counts.trialExpired ? "warn" : "")}
+        ${listStat("kullananlar", "licensed", "Lisanslı", counts.licensed, counts.licenseExpired ? `lisansı biten: ${counts.licenseExpired}` : "sorunsuz çalışıyor", "ok")}
         ${stat("lisanslar", "unused", "Kullanılmamış lisans", overview.unusedLicenses, "anahtarı verildi, henüz girilmedi")}
-        ${stat("kullananlar", "blocked", "Engelli", counts.blocked, "program salt okunur çalışıyor", counts.blocked ? "bad" : "")}
+        ${listStat("kullananlar", "blocked", "Engelli", counts.blocked, "program salt okunur çalışıyor", counts.blocked ? "bad" : "")}
       </div>
       <section class="card" id="infraSection">
         <div class="card-head"><h2>Altyapı limitleri</h2><span class="count-note">Vercel, Supabase ve Cloudflare kotaları · canlı sayım · <button class="link-btn" type="button" data-act="infra-refresh">Yenile</button></span></div>
@@ -685,7 +695,7 @@
       </section>
       <section class="card">
         <div class="card-head"><h2>Son hareketler</h2><a class="link-btn" href="#hareketler">Tümünü gör</a></div>
-        ${recent.length ? `<div class="timeline">${recent.map(eventRow).join("")}</div>` : `<div class="empty">${events.length ? "Son 2 ayda hareket yok." : "Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür."}</div>`}
+        ${recent.length ? `<div class="timeline">${recent.map(eventRow).join("")}</div>` : `<div class="empty">${esc(noEvents)}</div>`}
       </section>`;
     const infraSection = $("#infraSection", content);
     infraSection.addEventListener("click", event => {
@@ -768,7 +778,8 @@
   }
 
   async function openInstallation(machine) {
-    const item = (await loadInstallations().catch(error => (toast(error.message, true), []))).find(entry => entry.machine === machine);
+    // Kart her açılışta güncel okunur: düzenleme formu bütün alanları geri yazar, bayat kart bu arada gelen adı ve telefonu boşla ezerdi.
+    const item = (await loadInstallations(true).catch(error => (toast(error.message, true), []))).find(entry => entry.machine === machine);
     if (!item) {
       toast("Kayıt bulunamadı.", true);
       return;
