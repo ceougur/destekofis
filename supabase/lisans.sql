@@ -233,11 +233,30 @@ language sql volatile set search_path = '' as $$
   values (p_type, p_actor, p_machine, p_license, coalesce(p_ip, ''), coalesce(p_detail, '{}'::jsonb))
 $$;
 
+-- Programın isteğiyle, oturumsuz yazılan ve tekrarlanabilen kayıtlar için: aynı kayıt (tür + bilgisayar + lisans + ayrıntı) günde bir, aynı tür
+-- bir adresten günde en çok 5 kez yazılır; hareket listesi tekrarla dolmaz. İsteğin yanıtını değiştirmez. Sınır sayacı olan türler
+-- (trial.started, license.not_found) bununla YAZILMAZ: onların her kaydı sayılır.
+create or replace function lisans.log_once(p_type text, p_machine text, p_license text, p_ip text, p_detail jsonb default '{}'::jsonb) returns void
+language plpgsql volatile set search_path = '' as $$
+declare
+  d jsonb := coalesce(p_detail, '{}'::jsonb);
+begin
+  if exists (select 1 from lisans.events e where e.machine = p_machine and e.type = p_type and e.license_id is not distinct from p_license
+             and e.detail = d and e.at > now() - interval '1 day') then
+    return;
+  end if;
+  if (select count(*) from lisans.events e where e.ip = coalesce(p_ip, '') and e.type = p_type and e.at > now() - interval '1 day') >= 5 then
+    return;
+  end if;
+  perform lisans.log(p_type, 'servis', p_machine, p_license, p_ip, d);
+end $$;
+
 -- Bir API isteğini ve yanıtının boyutunu günün sayacına ekler (program: lisans istekleri; operator: operatör merkezi).
 create or replace function lisans.count_usage(p_source text, p_result jsonb) returns void
 language sql volatile set search_path = '' as $$
   insert into lisans.usage_daily as t (day, source, requests, bytes_out)
-  values (current_date, p_source, 1, coalesce(octet_length(p_result::text), 0))
+  select current_date, p_source, 1, coalesce(octet_length(p_result::text), 0)
+  where p_result ->> 'code' is distinct from 'UNAUTHORIZED' -- API sırrını bilmeyen çağrı sayılmaz
   on conflict (day, source) do update set requests = t.requests + 1, bytes_out = t.bytes_out + excluded.bytes_out
 $$;
 
@@ -489,7 +508,7 @@ begin
       select count(*) into recent from lisans.events
       where ip = coalesce(p_ip, '') and type = 'trial.started' and at > now() - interval '1 day';
       if coalesce(p_ip, '') <> '' and recent >= lisans.setting('trial_per_ip_per_day', '5')::int then
-        perform lisans.log('trial.rate_limited', 'servis', m, null, p_ip);
+        perform lisans.log_once('trial.rate_limited', m, null, p_ip);
         return lisans.reject('RATE_LIMITED', 'Çok sık deneme yapıldı.', 429);
       end if;
     end if;
@@ -519,7 +538,7 @@ begin
         'office', inst.office_name, 'contact', inst.contact, 'email', inst.email, 'phone', inst.phone,
         'version', inst.version, 'expiresAt', lisans.iso(inst.trial_expires_at)));
     else
-      perform lisans.log('trial.repeated', 'servis', m, inst.trial_id, p_ip);
+      perform lisans.log_once('trial.repeated', m, inst.trial_id, p_ip);
     end if;
     return jsonb_build_object('ok', true, 'claims', lisans.trial_claims(inst));
   end if;
@@ -537,15 +556,15 @@ begin
       return lisans.reject('LICENSE_NOT_FOUND', 'Lisans anahtarı bulunamadı.');
     end if;
     if lic.status = 'blocked' then
-      perform lisans.log('license.rejected', 'servis', m, lic.id, p_ip, jsonb_build_object('reason', 'blocked'));
+      perform lisans.log_once('license.rejected', m, lic.id, p_ip, jsonb_build_object('reason', 'blocked'));
       return lisans.reject('LICENSE_BLOCKED', coalesce(nullif(lic.message, ''), 'Bu lisans engellenmiş.'));
     end if;
     if lic.expires_at is not null and lic.expires_at <= now() then
-      perform lisans.log('license.rejected', 'servis', m, lic.id, p_ip, jsonb_build_object('reason', 'expired'));
+      perform lisans.log_once('license.rejected', m, lic.id, p_ip, jsonb_build_object('reason', 'expired'));
       return lisans.reject('LICENSE_EXPIRED', 'Bu lisansın süresi dolmuş.');
     end if;
     if lic.machine is not null and lic.machine <> m then
-      perform lisans.log('license.rejected', 'servis', m, lic.id, p_ip, jsonb_build_object('reason', 'in_use', 'boundTo', lic.machine));
+      perform lisans.log_once('license.rejected', m, lic.id, p_ip, jsonb_build_object('reason', 'in_use', 'boundTo', lic.machine));
       return lisans.reject('LICENSE_IN_USE', 'Bu lisans başka bir bilgisayarda etkin.');
     end if;
     perform lisans.touch(m, p_body, p_ip, lic.customer, lic.contact, lic.email, lic.phone);
@@ -554,7 +573,7 @@ begin
       insert into lisans.license_bindings (license_id, machine) values (lic.id, m);
       perform lisans.log('license.activated', 'servis', m, lic.id, p_ip, jsonb_build_object('customer', lic.customer));
     else
-      perform lisans.log('license.reactivated', 'servis', m, lic.id, p_ip);
+      perform lisans.log_once('license.reactivated', m, lic.id, p_ip);
     end if;
     return jsonb_build_object('ok', true, 'claims', lisans.license_claims(lic));
   end if;
@@ -598,7 +617,7 @@ begin
       phone = coalesce(nullif(lisans.txt(p_body -> 'office', 'phone', 40), ''), phone)
     where machine = m
     returning * into inst;
-    perform lisans.log('installation.contact', 'servis', m, lid, p_ip, jsonb_build_object(
+    perform lisans.log_once('installation.contact', m, lid, p_ip, jsonb_build_object(
       'office', inst.office_name, 'contact', inst.contact, 'email', inst.email, 'phone', inst.phone));
     -- Programdan gelen bilgi bağlı lisansın boş alanlarını da doldurur (operatör lisans listesinde de görsün).
     perform lisans.sync_license_from_installation(m);
@@ -631,7 +650,7 @@ begin
   end if;
 
   if not exists (select 1 from lisans.events e where e.machine = m and e.type = 'check.unknown' and e.at > now() - interval '1 day') then
-    perform lisans.log('check.unknown', 'servis', m, lid, p_ip);
+    perform lisans.log_once('check.unknown', m, lid, p_ip);
   end if;
   return lisans.reject('LICENSE_NOT_FOUND', 'Lisans bulunamadı.');
 end $$;
@@ -719,13 +738,19 @@ create or replace function lisans.op_login(p_password text, p_ip text) returns j
 language plpgsql volatile set search_path = '' as $$
 declare
   h text;
+  adr text := coalesce(p_ip, '');
+  known boolean;
   fails_ip int;
   fails_all int;
   token text;
 begin
-  select count(*) filter (where ip = coalesce(p_ip, '')), count(*) into fails_ip, fails_all
+  -- Aynı adresin girişleri sırayla işlenir: aynı anda gönderilen denemeler birbirinin kaydını görür, sınır aşılmaz.
+  perform pg_advisory_xact_lock(hashtextextended('lisans.op_login ' || adr, 0));
+  select count(*) filter (where ip = adr), count(*) into fails_ip, fails_all
   from lisans.events where type = 'operator.login_failed' and at > now() - interval '15 minutes';
-  if fails_ip >= 5 or fails_all >= 100 then
+  -- Genel sınır, son 30 günde giriş yapılmış adrese uygulanmaz: yabancı adreslerin denemeleri operatörü dışarıda bırakamaz.
+  known := adr <> '' and exists (select 1 from lisans.events where ip = adr and type = 'operator.login' and at > now() - interval '30 days');
+  if fails_ip >= 5 or (fails_all >= 100 and not known) then
     return lisans.reject('LOCKED', 'Çok fazla hatalı deneme yapıldı. 15 dakika sonra tekrar deneyin.', 429);
   end if;
   h := lisans.setting('operator_password');
@@ -771,7 +796,8 @@ language sql stable set search_path = '' as $$
          or (st = 'trial_expired' and trial_expires_at > now() - interval '30 days')
          or (st = 'licensed' and lic_expires is not null and lic_expires <= now() + interval '30 days')
          or (st = 'license_expired' and lic_expires > now() - interval '30 days')
-      limit 100) x), '[]'::jsonb),
+      order by st in ('licensed', 'license_expired') desc, case when st in ('trial', 'trial_expired') then trial_expires_at else lic_expires end
+      limit 300) x), '[]'::jsonb),
     'recent', coalesce((select jsonb_agg(e) from (
       select jsonb_build_object('id', ev.id, 'at', lisans.iso(ev.at), 'type', ev.type, 'actor', ev.actor,
                                 'machine', ev.machine, 'licenseId', ev.license_id, 'detail', ev.detail,
@@ -780,7 +806,10 @@ language sql stable set search_path = '' as $$
       left join lisans.installations i on i.machine = ev.machine
       left join lisans.licenses lic on lic.id = ev.license_id
       where ev.type not in ('operator.login', 'operator.logout', 'check.unknown', 'trial.repeated', 'license.reactivated')
-      order by ev.at desc limit 12) y), '[]'::jsonb))
+      order by ev.at desc limit 12) y), '[]'::jsonb),
+    -- Son girişler hareket listesinden ayrı okunur: listenin 1.000 kayıt sınırı onları düşüremez.
+    'logins', coalesce((select jsonb_agg(jsonb_build_object('at', lisans.iso(g.at), 'ip', g.ip) order by g.at desc) from (
+      select ev.at, ev.ip from lisans.events ev where ev.type = 'operator.login' order by ev.at desc limit 5) g), '[]'::jsonb))
 $$;
 
 create or replace function lisans.op_installations() returns jsonb
@@ -1044,7 +1073,9 @@ begin
   where machine = lisans.machine_of(p_args ->> 'machine')
   returning * into inst;
   if inst.machine is null then raise exception 'Kayıt bulunamadı.'; end if;
-  update lisans.events set detail = detail - 'office' - 'contact' - 'email' - 'phone', ip = '' where machine = inst.machine;
+  -- Geçmiş: bilgisayarın ve ona bağlanmış lisansların kayıtları. Operatörün kendi işlemlerinin adresi kişisel bilgi değildir, iz olarak kalır.
+  update lisans.events set detail = detail - 'office' - 'contact' - 'email' - 'phone' - 'customer', ip = case when actor = 'operator' then ip else '' end
+  where machine = inst.machine or license_id in (select b.license_id from lisans.license_bindings b where b.machine = inst.machine);
   perform lisans.log('installation.forgotten', 'operator', inst.machine, null, p_ip, '{}'::jsonb);
   select * into l from lisans.best_license(inst.machine);
   return jsonb_build_object('ok', true, 'installation', lisans.installation_json(inst, l));
@@ -1055,12 +1086,26 @@ language plpgsql volatile set search_path = '' as $$
 declare
   h text := lisans.setting('operator_password');
   nxt text := coalesce(p_args ->> 'next', '');
+  fails int;
 begin
+  -- Açık kalmış bir oturumla mevcut parola tahmin edilemesin: yanlış deneme kaydedilir, 15 dakikada beşincisinde o oturum kapanır. Kayıt kalsın
+  -- diye hata yerine yanıt döner (raise yazılanı geri alır).
+  perform pg_advisory_xact_lock(hashtextextended('lisans.op_change_password', 0));
+  select count(*) into fails from lisans.events where type = 'operator.password_failed' and at > now() - interval '15 minutes';
+  if fails >= 5 then
+    return lisans.reject('LOCKED', 'Mevcut parola art arda yanlış yazıldı. 15 dakika sonra tekrar deneyin.', 429);
+  end if;
   if h is null or extensions.crypt(coalesce(p_args ->> 'current', ''), h) <> h then
-    raise exception 'Mevcut parola yanlış.';
+    perform lisans.log('operator.password_failed', 'operator', null, null, p_ip);
+    if fails = 4 then
+      delete from lisans.sessions where token_hash = p_session_hash;
+      return lisans.reject('SESSION', 'Mevcut parola beş kez yanlış yazıldı; güvenlik için oturumunuz kapatıldı. Lütfen yeniden giriş yapın.', 401);
+    end if;
+    return lisans.reject('INVALID', 'Mevcut parola yanlış.', 400);
   end if;
   if length(nxt) < 8 then raise exception 'Yeni parola en az 8 karakter olmalı.'; end if;
-  if length(nxt) > 72 then raise exception 'Yeni parola en fazla 72 karakter olabilir.'; end if;
+  -- Parola özeti (bcrypt) 72 baytı okur; Türkçe harfler iki bayttır.
+  if octet_length(nxt) > 72 then raise exception 'Yeni parola çok uzun: en fazla 72 karakter olabilir (ş, ğ, ı gibi harfler iki sayılır).'; end if;
   update lisans.settings set value = extensions.crypt(nxt, extensions.gen_salt('bf', 10)), updated_at = now() where key = 'operator_password';
   delete from lisans.sessions where token_hash <> p_session_hash;
   perform lisans.log('operator.password_changed', 'operator', null, null, p_ip);

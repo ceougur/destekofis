@@ -77,6 +77,8 @@
     return date;
   };
   const lower = value => String(value || "").toLocaleLowerCase("tr-TR");
+  // Ofisin yazdığı e-posta sade bir adresse bağlantı olur; ek alıcı ya da ileti metni taşıyan (?, &, virgül, %) değer düz yazı kalır.
+  const mailHtml = email => (/^[^\s@,;?&%<>"]+@[^\s@,;?&%<>"]+$/.test(email) ? `<a class="tel" href="mailto:${esc(email)}">${esc(email)}</a>` : esc(email));
 
   // ---------- Durum metinleri ----------
   function installationState(item) {
@@ -157,8 +159,9 @@
     "operator.login": "Operatör giriş yaptı",
     "operator.login_failed": "Hatalı parolayla giriş denendi",
     "operator.password_changed": "Operatör parolası değiştirildi",
+    "operator.password_failed": "Parola değiştirilirken mevcut parola yanlış yazıldı",
   };
-  const ALERTS = new Set(["license.not_found", "license.rejected", "trial.rate_limited", "operator.login_failed", "check.unknown", "license.stop_sent"]);
+  const ALERTS = new Set(["license.not_found", "license.rejected", "trial.rate_limited", "operator.login_failed", "operator.password_failed", "check.unknown", "license.stop_sent"]);
   const eventText = event => {
     const value = EVENTS[event.type];
     return typeof value === "function" ? value(event) : value || event.type;
@@ -172,7 +175,7 @@
     }
     if (detail.message) parts.push(`“${detail.message}”`);
     if (event.type === "license.not_found" && detail.keyEnd) parts.push(`anahtarın sonu …${detail.keyEnd}`);
-    if (event.type === "operator.login_failed" && event.ip) parts.push(`adres ${event.ip}`);
+    if (event.type.startsWith("operator.") && event.ip) parts.push(`adres ${event.ip}`);
     if (event.actor === "operator" && !event.type.startsWith("operator.")) parts.push("operatör");
     return parts.join(" · ");
   }
@@ -224,7 +227,7 @@
       // aşağıda ele alınır
     }
     if (response.status === 401 && data?.code === "SESSION") {
-      if (!quiet) showLogin("Oturumunuz kapandı. Lütfen yeniden giriş yapın.");
+      if (!quiet) showLogin(data.error || "Oturumunuz kapandı. Lütfen yeniden giriş yapın.");
       throw new UiError(data.error, true);
     }
     if (!response.ok || !data?.ok) throw new UiError(data?.error || `Sunucu hatası (${response.status}). Biraz sonra tekrar deneyin.`);
@@ -497,9 +500,24 @@
   }
 
   // ---------- Giriş / çıkış ----------
+  // Çıkıştan sonra sayfa yeniden yüklenir: müşteri bilgisi ne ekranda ne bellekte kalır. Açık öbür sekmeler de haber alıp aynısını yapar.
+  const LOGGED_OUT = "?cikis";
+  const tabs = "BroadcastChannel" in globalThis ? new BroadcastChannel("destekofis-operator") : null;
+  const leave = () => location.replace(location.pathname + LOGGED_OUT);
+  tabs?.addEventListener("message", event => {
+    if (event.data === LOGGED_OUT) leave();
+  });
+
   function showLogin(message = "") {
     modal.close(true);
     state.session = null;
+    state.infra = null;
+    // Oturum kapanınca ekrandaki müşteri bilgisi gizli bölümde kalmaz; süren istek de geç gelip yeniden çizemez.
+    routeSerial += 1;
+    $("#content").replaceChildren();
+    $("#content").dataset.view = "";
+    $("#modalEyebrow").textContent = "";
+    $("#modalTitle").textContent = "";
     $("#app").hidden = true;
     $("#login").hidden = false;
     $("#loginError").textContent = message;
@@ -507,6 +525,7 @@
     setTimeout(() => $("#loginPassword").focus(), 20);
   }
   function showApp() {
+    $("#loginPassword").value = ""; // parola, oturum açıkken gizli kutuda durmasın
     $("#login").hidden = true;
     $("#app").hidden = false;
     route();
@@ -533,13 +552,32 @@
       button.disabled = false;
     }
   });
-  $("#logoutButton").addEventListener("click", async () => {
+  async function logout() {
     try {
       await api("logout", {}, {}, { quiet: true });
-    } catch {
-      // oturum zaten kapanmış olabilir
+    } catch (error) {
+      if (!error.silent) throw error; // sessiz hata: oturum zaten kapanmış
     }
-    showLogin("Çıkış yaptınız.");
+    tabs?.postMessage(LOGGED_OUT);
+    leave();
+  }
+  $("#logoutButton").addEventListener("click", async () => {
+    const button = $("#logoutButton");
+    button.disabled = true;
+    try {
+      await logout();
+    } catch (error) {
+      confirmAction({
+        eyebrow: "Çıkış",
+        title: "Çıkış tamamlanamadı",
+        html: `<div class="note bad"><b>Oturumunuz hâlâ açık.</b> ${esc(error.message)}</div>
+          <p class="muted">Bu bilgisayarı başkası da kullanıyorsa sayfayı bırakmadan önce yeniden deneyin. Oturum 12 saat dolunca kendiliğinden kapanır.</p>`,
+        confirmLabel: "Yeniden dene",
+        task: logout,
+      });
+    } finally {
+      button.disabled = false;
+    }
   });
   $("#refreshButton").addEventListener("click", () => route());
 
@@ -640,7 +678,7 @@
     const parts = [];
     if (item.contact) parts.push(esc(item.contact));
     if (item.phone) parts.push(`<a class="tel" href="tel:${esc(telHref(item.phone))}">${esc(item.phone)}</a>`);
-    if (item.email) parts.push(`<a class="tel" href="mailto:${esc(item.email)}">${esc(item.email)}</a>`);
+    if (item.email) parts.push(mailHtml(item.email));
     return parts.join(" · ") || "İletişim bilgisi yazılmamış";
   }
   function attentionRow(item) {
@@ -669,6 +707,16 @@
     const days = grouped ? `<details class="ev-days"><summary>Günleri Göster</summary>${events.map(dayRow).join("")}</details>` : "";
     return `<div class="ev${ALERTS.has(event.type) ? " alert" : ""}${grouped ? " ev-group" : ""}"><time datetime="${esc(first)}">${esc(fmtDateTime(first))}</time><div><b>${esc(eventText(event))}</b>${sub ? `<div class="sub">${sub}</div>` : ""}${days}</div></div>`;
   }
+  // Bu oturumun dışındaki en yeni giriş, adresiyle: operatör yabancı bir girişi burada görür. (Oturum ile giriş kaydının saati aynıdır.)
+  function otherLoginHtml(logins) {
+    const own = state.session?.createdAt;
+    const other = (logins || []).find(login => login.at !== own);
+    if (!own || !other) return "";
+    const when = `${fmtDateTime(other.at)}${other.ip ? ` · adres ${other.ip}` : ""}`;
+    return Date.parse(other.at) > Date.parse(own)
+      ? `<div class="note bad" id="otherLogin"><b>Siz girdikten sonra yeniden giriş yapıldı:</b> ${esc(when)}. Bu giriş sizin değilse parolayı hemen değiştirin.</div>`
+      : `<p class="faint" id="otherLogin">Önceki giriş: ${esc(when)}</p>`;
+  }
   async function renderOverview(content, current) {
     // Liste ya da hareketler okunamazsa yalnız kendi kutusu nedeniyle söyler, sayfanın kalanı durur.
     const failed = {};
@@ -693,7 +741,7 @@
           : "Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür.";
     content.innerHTML = `
       <div class="page-head">
-        <div><h1>Özet</h1><p>Programı kullanan ofislerin ve lisansların genel durumu. Kutulara tıklayınca ilgili liste açılır.</p></div>
+        <div><h1>Özet</h1><p>Programı kullanan ofislerin ve lisansların genel durumu. Kutulara tıklayınca ilgili liste açılır.</p>${otherLoginHtml(overview.logins)}</div>
         <div class="page-actions"><button class="btn btn-primary" type="button" data-act="new-license">+ Yeni lisans</button></div>
       </div>
       <div class="stats">
@@ -811,7 +859,7 @@
         <dl class="kv">
           <dt>Yetkili</dt><dd>${esc(item.contact || "—")}</dd>
           <dt>Telefon</dt><dd>${item.phone ? `<a class="tel" href="tel:${esc(telHref(item.phone))}">${esc(item.phone)}</a>` : "—"}</dd>
-          <dt>E-posta</dt><dd>${item.email ? `<a class="tel" href="mailto:${esc(item.email)}">${esc(item.email)}</a>` : "—"}</dd>
+          <dt>E-posta</dt><dd>${item.email ? mailHtml(item.email) : "—"}</dd>
           <dt>Kurulum kodu</dt><dd><span class="mono">${esc(installCode(item.machine))}</span> <button class="link-btn" type="button" data-copy="${esc(installCode(item.machine))}" data-copy-label="Kurulum kodu kopyalandı">Kopyala</button></dd>
           <dt>Program sürümü</dt><dd>${esc(item.version || "—")}</dd>
           <dt>Son bağlantı</dt><dd>${item.lastSeen ? `${esc(fmtDateTime(item.lastSeen))} (${esc(ago(item.lastSeen))})` : "Henüz bağlanmadı"}</dd>
@@ -1027,7 +1075,7 @@
           ${license.installation?.lastSeen ? `<dt>Son bağlantı</dt><dd>${esc(ago(license.installation.lastSeen))}</dd>` : ""}
           <dt>Yetkili</dt><dd>${esc(license.contact || "—")}</dd>
           <dt>Telefon</dt><dd>${license.phone ? `<a class="tel" href="tel:${esc(telHref(license.phone))}">${esc(license.phone)}</a>` : "—"}</dd>
-          <dt>E-posta</dt><dd>${license.email ? `<a class="tel" href="mailto:${esc(license.email)}">${esc(license.email)}</a>` : "—"}</dd>
+          <dt>E-posta</dt><dd>${license.email ? mailHtml(license.email) : "—"}</dd>
           <dt>Oluşturulma</dt><dd>${esc(fmtDateTime(license.createdAt))}</dd>
           <dt>Lisans no</dt><dd class="mono">${esc(license.id)}</dd>
           ${license.message ? `<dt>Engel açıklaması</dt><dd>${esc(license.message)}</dd>` : ""}
@@ -1493,10 +1541,8 @@
         return;
       }
       const done = await run($("button[type=submit]", form), () => api("change_password", { current: value("current"), next: value("next") }), error);
-      if (done) {
-        form.reset();
-        toast("Parola değiştirildi.");
-      }
+      form.reset(); // parola, sonuç ne olursa olsun kutularda kalmaz
+      if (done) toast("Parola değiştirildi.");
     });
     const infraForm = $("#infraForm", content);
     const KEYS = ["vercelRequests", "vercelTransferGb", "supabaseDbMb", "supabaseEgressGb", "cycleDay"];
@@ -1539,11 +1585,13 @@
 
   // ---------- Açılış ----------
   (async () => {
+    const loggedOut = location.search === LOGGED_OUT;
+    if (loggedOut) history.replaceState(null, "", location.pathname);
     try {
       state.session = (await api("me", {}, {}, { quiet: true })).session;
       showApp();
     } catch {
-      showLogin();
+      showLogin(loggedOut ? "Çıkış yaptınız." : "");
     }
   })();
 })();
