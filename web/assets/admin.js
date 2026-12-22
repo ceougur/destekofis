@@ -4,6 +4,8 @@
 (() => {
   "use strict";
 
+  // Gösterim kuralları ayrı dosyada (assets/admin-kurallar.js; birim testi test/operator-kurallar.test.mjs).
+  const { EVENT_LIMIT, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -255,7 +257,7 @@
     const fmt = unit === "bytes" ? fmtBytes : unit === "decimal-bytes" ? fmtBytesDecimal : fmtInt;
     return `<div class="meter ${level}">
       <div class="meter-head"><span>${esc(label)}</span><b>${esc(fmt(used))} / ${esc(fmt(limit))}</b></div>
-      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.max(0, pct))}" aria-label="${esc(label)}"><i style="width:${Math.min(100, Math.max(0.4, pct))}%"></i></div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.max(0, pct))}" aria-label="${esc(label)}"><i data-pct="${Math.min(100, Math.max(0.4, pct))}"></i></div>
       <small>%${esc(fmtPct(pct))} kullanıldı · kalan ${esc(fmt(Math.max(0, limit - used)))}${note ? ` · ${esc(note)}` : ""}</small>
     </div>`;
   }
@@ -337,6 +339,8 @@
     try {
       const data = await loadInfra(force);
       box.innerHTML = infraHtml(data);
+      // Güvenlik başlığı satır içi stili düşürür; genişlik betikten verilir.
+      $$(".bar i[data-pct]", box).forEach(bar => (bar.style.width = `${bar.dataset.pct}%`));
     } catch (error) {
       box.innerHTML = `<p class="form-error">Altyapı kullanımı alınamadı: ${esc(error.message)}</p>`;
     }
@@ -415,7 +419,7 @@
     // Sekme tuşu pencerenin içinde döner; odak arkadaki sayfaya geçmez.
     trapFocus(event) {
       const card = $("#modal .modal");
-      const items = [...card.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+      const items = [...card.querySelectorAll("button, summary, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
         .filter(element => !element.hidden && !element.disabled && element.offsetParent !== null);
       if (!items.length) return;
       const first = items[0];
@@ -634,20 +638,29 @@
       </div>
     </div>`;
   }
-  function eventRow(event) {
+  // Satır alır (admin-kurallar.js groupEvents): cümle ve ofis en yeni kayıttan; tekrar eden uyarının günleri açılır satırdadır.
+  function eventRow({ events, count, first, last, older }) {
+    const event = events[0];
+    const grouped = count > 1 || older;
     let who = "";
     if (event.machine && event.officeName) who = `<button class="who" type="button" data-act="open-installation" data-machine="${esc(event.machine)}">${esc(event.officeName)}</button>`;
     else if (event.licenseId && event.officeName && event.type !== "license.deleted") who = `<button class="who" type="button" data-act="open-license" data-id="${esc(event.licenseId)}">${esc(event.officeName)}</button>`;
     else if (event.officeName) who = esc(event.officeName);
     else if (event.machine) who = `<span class="mono">${esc(installCode(event.machine))}</span>`;
-    const detail = esc(eventDetail(event));
-    const sub = [who, detail].filter(Boolean).join(" · ");
-    return `<div class="ev${ALERTS.has(event.type) ? " alert" : ""}"><time datetime="${esc(event.at)}">${esc(fmtDateTime(event.at))}</time><div><b>${esc(eventText(event))}</b>${sub ? `<div class="sub">${sub}</div>` : ""}</div></div>`;
+    const detail = events.every(entry => eventDetail(entry) === eventDetail(event)) ? esc(eventDetail(event)) : "";
+    const times = grouped ? `${fmtInt(count)} kez · ${older ? "2 aydan uzun süredir" : `ilk ${esc(fmtDate(first))}`} · son ${esc(fmtDate(last))}` : "";
+    const sub = [who, times, detail].filter(Boolean).join(" · ");
+    const dayRow = entry => `<div class="ev-day"><time datetime="${esc(entry.at)}">${esc(fmtDateTime(entry.at))}</time> ${esc(eventDetail(entry))}</div>`;
+    const days = grouped ? `<details class="ev-days"><summary>Günleri Göster</summary>${events.map(dayRow).join("")}</details>` : "";
+    return `<div class="ev${ALERTS.has(event.type) ? " alert" : ""}${grouped ? " ev-group" : ""}"><time datetime="${esc(first)}">${esc(fmtDateTime(first))}</time><div><b>${esc(eventText(event))}</b>${sub ? `<div class="sub">${sub}</div>` : ""}${days}</div></div>`;
   }
   async function renderOverview(content, current) {
-    const overview = await api("overview");
+    const [overview, installations, { items: events }] = await Promise.all([api("overview"), loadInstallations(true), api("events", { limit: EVENT_LIMIT })]);
     if (!current()) return;
-    const counts = overview.counts;
+    const now = new Date();
+    const counts = overviewCounts(installations, now);
+    const attention = splitAttention(overview.attention);
+    const recent = overviewEvents(events, now);
     content.innerHTML = `
       <div class="page-head">
         <div><h1>Özet</h1><p>Programı kullanan ofislerin ve lisansların genel durumu. Kutulara tıklayınca ilgili liste açılır.</p></div>
@@ -667,11 +680,12 @@
       </section>
       <section class="card">
         <div class="card-head"><h2>Aranması gerekenler</h2><span class="count-note">Denemesi veya lisansı biten ve bitmek üzere olanlar</span></div>
-        ${overview.attention.length ? `<div class="attention">${overview.attention.map(attentionRow).join("")}</div>` : '<div class="empty">Şu an aranması gereken kimse yok.</div>'}
+        ${attention.rows.length ? `<div class="attention">${attention.rows.map(attentionRow).join("")}</div>` : `<div class="empty">${attention.missing ? "Telefonu ya da e-postası yazılı, aranması gereken kimse yok." : "Şu an aranması gereken kimse yok."}</div>`}
+        ${attention.missing ? `<p class="count-note attention-missing">Telefonu ve e-postası yazılmamış ${fmtInt(attention.missing)} deneme daha var.</p>` : ""}
       </section>
       <section class="card">
         <div class="card-head"><h2>Son hareketler</h2><a class="link-btn" href="#hareketler">Tümünü gör</a></div>
-        ${overview.recent.length ? `<div class="timeline">${overview.recent.map(eventRow).join("")}</div>` : '<div class="empty">Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür.</div>'}
+        ${recent.length ? `<div class="timeline">${recent.map(eventRow).join("")}</div>` : `<div class="empty">${events.length ? "Son 2 ayda hareket yok." : "Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür."}</div>`}
       </section>`;
     const infraSection = $("#infraSection", content);
     infraSection.addEventListener("click", event => {
@@ -697,6 +711,8 @@
   async function renderInstallations(content, current) {
     const items = await loadInstallations();
     if (!current()) return;
+    // Eski, bilgisiz denemeler yalnız GÖSTERİMDE ayrılır; arama ve ofis kartı tam listeyi görür.
+    const { visible, hidden } = splitInstallations(items, new Date());
     content.innerHTML = `
       <div class="page-head">
         <div><h1>Kullananlar</h1><p>Programı kurup demoyu başlatan veya lisans etkinleştiren ofisler. Her satır bir ofisin sunucu bilgisayarıdır.</p></div>
@@ -704,7 +720,7 @@
       </div>
       <div class="toolbar">
         <input class="search" type="search" id="installSearch" placeholder="Ofis, kişi, telefon, e-posta veya kurulum kodu ile arayın" aria-label="Kullananlarda ara">
-        <div class="chips" role="group" aria-label="Süzgeç">${chipsHtml(INSTALL_FILTERS, state.filters.kullananlar, items)}</div>
+        <div class="chips" role="group" aria-label="Süzgeç">${chipsHtml(INSTALL_FILTERS, state.filters.kullananlar, visible)}</div>
       </div>
       <div id="installList"></div>`;
     const search = $("#installSearch", content);
@@ -712,10 +728,17 @@
     const draw = () => {
       const test = INSTALL_FILTERS.find(([key]) => key === state.filters.kullananlar)?.[2] || (() => true);
       const words = lower(state.search.kullananlar).split(/\s+/).filter(Boolean);
-      const shown = items.filter(item => test(item) && words.every(word => installationText(item).includes(word)));
-      $("#installList", content).innerHTML = shown.length
+      const code = normalizeCode(state.search.kullananlar); // tam kurulum kodu yazıldıysa o kurulum her sekmede bulunur
+      const shown = words.length
+        ? items.filter(item => (code && item.machine === code) || (test(item) && words.every(word => installationText(item).includes(word))))
+        : visible.filter(test);
+      const old = !words.length && ["all", "trial_expired"].includes(state.filters.kullananlar) ? hidden : [];
+      const list = shown.length
         ? `<div class="rows cols-inst"><div class="row-head"><div>Ofis</div><div>İletişim</div><div>Durum</div><div>Son bağlantı</div></div>${shown.map(installationRow).join("")}</div>`
-        : `<div class="empty">${items.length ? "Aramaya uyan kayıt yok." : "Henüz kimse demoyu başlatmadı. Bir ofis programı kurup denemeyi başlattığında burada görünür."}</div>`;
+        : `<div class="empty">${items.length ? (words.length ? "Aramaya uyan kayıt yok." : "Bu sekmede kayıt yok.") : "Henüz kimse demoyu başlatmadı. Bir ofis programı kurup denemeyi başlattığında burada görünür."}</div>`;
+      $("#installList", content).innerHTML = list + (old.length
+        ? `<details class="old-trials"><summary>Gizlenen ${fmtInt(old.length)} eski deneme · Göster</summary><div class="rows cols-inst">${old.map(installationRow).join("")}</div></details>`
+        : "");
     };
     search.addEventListener("input", () => {
       state.search.kullananlar = search.value;
@@ -735,9 +758,10 @@
     const box = $("[data-history]", body);
     if (!box) return;
     try {
-      const items = (await api("events", { ...args, limit: 40 })).items;
+      const items = (await api("events", { ...args, limit: EVENT_LIMIT })).items;
       if (!box.isConnected) return;
-      box.innerHTML = items.length ? items.map(eventRow).join("") : '<p class="faint">Kayıt yok.</p>';
+      const rows = groupEvents(items, { now: new Date(), window: false });
+      box.innerHTML = `${rows.length ? rows.map(eventRow).join("") : '<p class="faint">Kayıt yok.</p>'}${items.length >= EVENT_LIMIT ? '<p class="faint">Son 1.000 kayıt gösteriliyor.</p>' : ""}`;
     } catch (error) {
       if (box.isConnected) box.innerHTML = `<p class="faint">${esc(error.message)}</p>`;
     }
@@ -1369,15 +1393,17 @@
 
   // ---------- Hareketler ----------
   async function renderEvents(content, current) {
-    const items = (await api("events", { limit: 500 })).items;
+    const items = (await api("events", { limit: EVENT_LIMIT })).items;
     if (!current()) return;
+    const now = new Date();
+    const rows = groupEvents(items, { now, window: true });
     content.innerHTML = `
-      <div class="page-head"><div><h1>Hareketler</h1><p>Denemeler, lisans işlemleri, uyarılar ve operatör girişleri. En yeni en üstte.</p></div></div>
-      <div class="toolbar"><div class="chips" role="group" aria-label="Süzgeç">${chipsHtml(EVENT_FILTERS, state.filters.hareketler, items)}</div></div>
-      <section class="card"><div class="timeline" id="eventList"></div></section>`;
+      <div class="page-head"><div><h1>Hareketler</h1><p>Son 2 ayın denemeleri, lisans işlemleri, uyarıları ve operatör girişleri. En yeni en üstte; tekrar eden uyarı ilk görüldüğü günün sırasında durur.</p></div></div>
+      <div class="toolbar"><div class="chips" role="group" aria-label="Süzgeç">${chipsHtml(EVENT_FILTERS, state.filters.hareketler, rows.map(row => row.events[0]))}</div></div>
+      <section class="card"><div class="timeline" id="eventList"></div>${limitReached(items, now) ? '<p class="faint" id="eventNote">Son 1.000 kayıt gösteriliyor; daha eski hareketler bu listede yok.</p>' : ""}</section>`;
     const draw = () => {
       const test = EVENT_FILTERS.find(([key]) => key === state.filters.hareketler)?.[2] || (() => true);
-      const shown = items.filter(test);
+      const shown = rows.filter(row => test(row.events[0]));
       $("#eventList", content).innerHTML = shown.length ? shown.map(eventRow).join("") : '<p class="faint">Bu süzgece uyan hareket yok.</p>';
     };
     $$(".chip", content).forEach(chip =>

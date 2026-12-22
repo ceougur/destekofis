@@ -217,6 +217,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ev.alert b { color: var(--bad); }
 .ev .who { color: var(--primary); font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; font-size: 13.5px; }
 .ev .who:hover { text-decoration: underline; }
+/* Tekrar eden uyarının günleri ve gizlenen eski denemeler: tarayıcının kendi açılır satırı. */
+.ev-days > summary, .old-trials > summary { padding: 8px 0; min-height: 32px; color: var(--primary); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ev-day, .ev .ev-day time { color: var(--muted); font-size: 13.5px; }
+.old-trials .row:first-child { border-top: 0; }
+.attention-missing { margin-top: 10px; }
 
 /* ---------- Pencere ---------- */
 /* Kart ekrana sığmazsa başlık sabit kalır, gövde kartın içinde kaydırılır (görünür kaydırma çubuğu). Kart her zaman ekranda kalır. */
