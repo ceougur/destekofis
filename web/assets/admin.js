@@ -16,8 +16,6 @@
 
   const state = {
     session: null,
-    installations: null,
-    licenses: null,
     filters: { kullananlar: "all", lisanslar: "all", hareketler: "all" },
     edoc: { env: "live", month: "" }, // e-Belge Kullanımı: ortam (varsayılan Canlı) ve ay ("" = Tüm Aylar)
     search: { kullananlar: "", lisanslar: "" },
@@ -345,18 +343,9 @@
       box.innerHTML = `<p class="form-error">Altyapı kullanımı alınamadı: ${esc(error.message)}</p>`;
     }
   }
-  async function loadInstallations(force = false) {
-    if (!state.installations || force) state.installations = (await api("installations")).items;
-    return state.installations;
-  }
-  async function loadLicenses(force = false) {
-    if (!state.licenses || force) state.licenses = (await api("licenses")).items;
-    return state.licenses;
-  }
-  const invalidate = () => {
-    state.installations = null;
-    state.licenses = null;
-  };
+  // Listeler saklanmaz, her sayfa ve kart güncelini okur: saklanan liste Özet'in kutularından ayrılıyor, düzenleme formu bu arada değişen adı ve telefonu eskisiyle eziyordu.
+  const loadInstallations = async () => (await api("installations")).items;
+  const loadLicenses = async () => (await api("licenses")).items;
 
   // ---------- Bildirim, kopyalama ----------
   let toastTimer = null;
@@ -388,7 +377,9 @@
   const modal = {
     busy: false,
     lastFocus: null,
+    serial: 0, // pencere açıldıkça, kapandıkça ve sayfa değiştikçe artar (freshRecord)
     open({ eyebrow = "", title, html }) {
+      this.serial += 1;
       this.lastFocus = document.activeElement;
       $("#modalEyebrow").textContent = eyebrow;
       $("#modalEyebrow").hidden = !eyebrow;
@@ -437,6 +428,7 @@
     },
     close(force = false) {
       if (this.busy && !force) return;
+      this.serial += 1;
       $("#modal").hidden = true;
       $("#modalBody").innerHTML = "";
       document.body.classList.remove("modal-open");
@@ -508,7 +500,6 @@
   function showLogin(message = "") {
     modal.close(true);
     state.session = null;
-    invalidate();
     $("#app").hidden = true;
     $("#login").hidden = false;
     $("#loginError").textContent = message;
@@ -550,10 +541,7 @@
     }
     showLogin("Çıkış yaptınız.");
   });
-  $("#refreshButton").addEventListener("click", () => {
-    invalidate();
-    route();
-  });
+  $("#refreshButton").addEventListener("click", () => route());
 
   // ---------- Yönlendirme ----------
   const VIEWS = { ozet: renderOverview, kullananlar: renderInstallations, lisanslar: renderLicenses, ebelge: renderEdocUsage, hareketler: renderEvents, ayarlar: renderSettings };
@@ -577,6 +565,7 @@
   }
   window.addEventListener("hashchange", () => {
     if (!$("#app").hidden) {
+      modal.serial += 1;
       $("#content").dataset.view = "";
       route();
       $("#content").focus({ preventScroll: true });
@@ -593,6 +582,32 @@
   // Ekrandaki kayıtlar değişince görünümü sessizce tazeler (açık pencere kapanmaz).
   const refreshView = () => route();
 
+  // Kartın güncel kaydı. Yanıt beklenirken başka pencere açılır, sayfa değişir ya da çıkış yapılırsa geç gelen kart açılmaz: yazılmakta olan formu silerdi.
+  async function freshRecord(load, test, missing) {
+    const ticket = ++modal.serial;
+    let items;
+    try {
+      items = await load();
+    } catch (error) {
+      if (ticket === modal.serial && !error.silent) toast(error.message, true);
+      return null;
+    }
+    if (ticket !== modal.serial) return null;
+    const item = items.find(test);
+    if (!item) toast(missing, true);
+    return item || null;
+  }
+  const freshInstallation = machine => freshRecord(loadInstallations, entry => entry.machine === machine, "Kayıt bulunamadı.");
+  // Beklenirken tıklanan satır ya da düğme soluk durur.
+  async function waiting(element, task) {
+    element.setAttribute("aria-busy", "true");
+    try {
+      return await task;
+    } finally {
+      element.removeAttribute("aria-busy");
+    }
+  }
+
   // İçerikteki düğmeler
   $("#content").addEventListener("click", async event => {
     const target = event.target.closest("[data-act], [data-go]");
@@ -604,11 +619,11 @@
     const { act, machine, id } = target.dataset;
     if (act === "new-license") licenseForm();
     else if (act === "new-license-code") licenseForm({ bindToCode: true });
-    else if (act === "open-installation") openInstallation(machine);
+    else if (act === "open-installation") await waiting(target, openInstallation(machine));
     else if (act === "give-license") {
-      const item = (await loadInstallations()).find(entry => entry.machine === machine);
+      const item = await waiting(target, freshInstallation(machine));
       if (item) licenseForm({ installation: item });
-    } else if (act === "open-license") openLicense(id);
+    } else if (act === "open-license") await waiting(target, openLicense(id));
   });
 
   // ---------- Özet ----------
@@ -655,19 +670,24 @@
     return `<div class="ev${ALERTS.has(event.type) ? " alert" : ""}${grouped ? " ev-group" : ""}"><time datetime="${esc(first)}">${esc(fmtDateTime(first))}</time><div><b>${esc(eventText(event))}</b>${sub ? `<div class="sub">${sub}</div>` : ""}${days}</div></div>`;
   }
   async function renderOverview(content, current) {
-    // Liste ya da hareketler okunamazsa yalnız kendi kutusu söyler, sayfanın kalanı durur. Okunan liste önbelleğe yazılmaz: Kullananlar açılırken güncelini kendisi ister.
-    const itemsOf = request => request.then(({ items }) => items, () => null);
-    const [overview, installations, events] = await Promise.all([api("overview"), itemsOf(api("installations")), itemsOf(api("events", { limit: EVENT_LIMIT }))]);
+    // Liste ya da hareketler okunamazsa yalnız kendi kutusu nedeniyle söyler, sayfanın kalanı durur.
+    const failed = {};
+    const itemsOf = (name, request) => request.catch(error => ((failed[name] = error.message), null));
+    const [overview, installations, events] = await Promise.all([
+      api("overview"),
+      itemsOf("installations", loadInstallations()),
+      itemsOf("events", api("events", { limit: EVENT_LIMIT }).then(({ items }) => items)),
+    ]);
     if (!current()) return;
     const now = new Date();
     const counts = overviewCounts(installations || [], now);
-    const listStat = installations ? stat : (view, filter, label) => stat(view, filter, label, "—", "okunamadı; Yenile'ye basın");
+    const listStat = installations ? stat : (view, filter, label) => stat(view, filter, label, "—", "okunamadı");
     const attention = splitAttention(overview.attention);
     const recent = overviewEvents(events || [], now);
     const noEvents = !events
-      ? "Hareketler okunamadı; Yenile'ye basın."
+      ? `Hareketler okunamadı: ${failed.events}`
       : limitReached(events, now)
-        ? "Son 1.000 kayıtta burada gösterilecek hareket yok. Tümü Hareketler sayfasında."
+        ? "Son 1.000 kayıtta burada gösterilecek hareket yok."
         : events.length
           ? "Son 2 ayda hareket yok."
           : "Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür.";
@@ -684,6 +704,7 @@
         ${stat("lisanslar", "unused", "Kullanılmamış lisans", overview.unusedLicenses, "anahtarı verildi, henüz girilmedi")}
         ${listStat("kullananlar", "blocked", "Engelli", counts.blocked, "program salt okunur çalışıyor", counts.blocked ? "bad" : "")}
       </div>
+      ${installations ? "" : `<p class="form-error">Ofis listesi okunamadı: ${esc(failed.installations)}</p>`}
       <section class="card" id="infraSection">
         <div class="card-head"><h2>Altyapı limitleri</h2><span class="count-note">Vercel, Supabase ve Cloudflare kotaları · canlı sayım · <button class="link-btn" type="button" data-act="infra-refresh">Yenile</button></span></div>
         <div data-infra-body></div>
@@ -778,12 +799,8 @@
   }
 
   async function openInstallation(machine) {
-    // Kart her açılışta güncel okunur: düzenleme formu bütün alanları geri yazar, bayat kart bu arada gelen adı ve telefonu boşla ezerdi.
-    const item = (await loadInstallations(true).catch(error => (toast(error.message, true), []))).find(entry => entry.machine === machine);
-    if (!item) {
-      toast("Kayıt bulunamadı.", true);
-      return;
-    }
+    const item = await freshInstallation(machine);
+    if (!item) return;
     const status = installationState(item);
     const { trial, license } = item;
     const body = modal.open({
@@ -812,8 +829,9 @@
         <div class="history"><h3>Geçmiş</h3><div class="timeline" data-history><p class="faint">Yükleniyor…</p></div></div>`,
     });
     body.querySelector(".action-grid").addEventListener("click", event => {
-      const action = event.target.closest("[data-do]")?.dataset.do;
-      if (action === "open-license") openLicense(license.id);
+      const button = event.target.closest("[data-do]");
+      const action = button?.dataset.do;
+      if (action === "open-license") waiting(button, openLicense(license.id));
       else if (action === "give") licenseForm({ installation: item });
       else if (action === "extend-trial") extendTrial(item);
       else if (action === "trial-block") trialStatus(item, "blocked");
@@ -825,7 +843,6 @@
   }
 
   async function afterInstallationChange(machine, message) {
-    invalidate();
     toast(message);
     refreshView();
     await openInstallation(machine);
@@ -991,11 +1008,8 @@
   }
 
   async function openLicense(id) {
-    const license = (await loadLicenses().catch(error => (toast(error.message, true), []))).find(entry => entry.id === id);
-    if (!license) {
-      toast("Lisans bulunamadı.", true);
-      return;
-    }
+    const license = await freshRecord(loadLicenses, entry => entry.id === id, "Lisans bulunamadı.");
+    if (!license) return;
     const status = licenseState(license);
     const usable = license.status === "active" && license.state !== "expired";
     const body = modal.open({
@@ -1043,7 +1057,6 @@
   }
 
   async function afterLicenseChange(id, message) {
-    invalidate();
     toast(message);
     refreshView();
     if (id) await openLicense(id);
@@ -1216,7 +1229,6 @@
       }
       const result = await run($("button[type=submit]", form), () => api("license_code", { id: license.id, machine }), $("[data-error]", form));
       if (!result) return;
-      invalidate();
       refreshView();
       $("#modalBody").innerHTML = `
         <p>Kod, <span class="mono">${esc(installCode(machine))}</span> kurulum kodlu bilgisayar içindir; başka bilgisayarda çalışmaz.</p>
@@ -1312,7 +1324,6 @@
         machine,
       }), error);
       if (!result) return;
-      invalidate();
       refreshView();
       showLicenseCreated(result.license);
     });
@@ -1340,8 +1351,9 @@
         </div>`,
     });
     $(".modal-actions", body).addEventListener("click", event => {
-      const action = event.target.closest("[data-do]")?.dataset.do;
-      if (action === "open") openLicense(license.id);
+      const button = event.target.closest("[data-do]");
+      const action = button?.dataset.do;
+      if (action === "open") waiting(button, openLicense(license.id));
       else if (action === "code") offlineCode(license);
     });
   }

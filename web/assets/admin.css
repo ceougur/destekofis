@@ -58,7 +58,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; white-space: nowrap;
   transition: background .15s, border-color .15s, opacity .15s;
 }
-.btn:disabled { opacity: .55; cursor: progress; }
+.btn:disabled, [aria-busy="true"] { opacity: .55; cursor: progress; }
 .btn-sm { padding: 7px 12px; font-size: 14px; border-radius: 9px; }
 .btn-block { width: 100%; }
 .btn-primary { background: var(--primary); color: var(--on-primary); }
