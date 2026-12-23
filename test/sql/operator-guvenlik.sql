@@ -82,7 +82,8 @@ begin
   r := pg_temp.op('b', 'change_password', '{"current": "operator-parola-1", "next": "yeni-parola-1"}');
   assert r ->> 'code' = 'LOCKED', 'altıncı deneme (doğru parola, başka oturum) 15 dakika bekler: ' || r::text;
   assert pg_temp.op('b', 'me') ->> 'ok' = 'true', 'öbür oturum açık kalır';
-  assert pg_temp.login('operator-parola-1', '10.0.0.8') ->> 'ok' = 'true', 'giriş etkilenmez';
+  insert into t_sess select 'd', pg_temp.login('operator-parola-1', '10.0.0.8') ->> 'token';
+  assert pg_temp.op('d', 'me') ->> 'ok' = 'true', 'giriş etkilenmez';
   assert pg_temp.n('operator.password_failed') = 5, 'beklerken yeni kayıt yazılmaz';
   update lisans.events set at = at - interval '16 minutes' where type = 'operator.password_failed';
   r := pg_temp.op('b', 'change_password', '{"current": "operator-parola-1", "next": "kisa"}');
@@ -94,6 +95,7 @@ begin
   assert pg_temp.login('operator-parola-1', '10.0.0.8') ->> 'code' = 'PASSWORD', 'eski parola geçmez';
   assert pg_temp.login(repeat('ş', 36), '10.0.0.8') ->> 'ok' = 'true', 'yeni parola geçer';
   assert pg_temp.op('b', 'me') ->> 'ok' = 'true', 'değiştiren oturum açık kalır';
+  assert pg_temp.op('d', 'me') ->> 'code' = 'SESSION', 'parola değişince öbür oturumlar kapanır';
   update lisans.settings set value = extensions.crypt('operator-parola-1', extensions.gen_salt('bf', 4)) where key = 'operator_password';
 end $$;
 
@@ -127,6 +129,14 @@ begin
   end loop;
   assert (select office_name from lisans.installations where machine = pg_temp.m('1')) = 'Ofis 20', 'son yazılan ad durmalı';
   assert pg_temp.n('installation.contact') = 5, 'iletişim kaydı bir adresten günde en çok 5, oldu ' || pg_temp.n('installation.contact');
+  -- Bilgi gün içinde eski hâline dönerse geçmişin son satırı da döner.
+  perform pg_temp.act(jsonb_build_object('machine', pg_temp.m('5'), 'kind', 'trial'), '10.5.4.1');
+  for i in 1..3 loop
+    perform pg_temp.chk(jsonb_build_object('machine', pg_temp.m('5'), 'licenseId', (select trial_id from lisans.installations where machine = pg_temp.m('5')),
+      'office', jsonb_build_object('name', case i when 2 then 'Ofis B' else 'Ofis A' end)), '10.5.4.1');
+  end loop;
+  assert (select string_agg(detail ->> 'office', ',' order by at, id) from lisans.events where type = 'installation.contact' and machine = pg_temp.m('5')) = 'Ofis A,Ofis B,Ofis A',
+    'iletişim geçmişi son hâli göstermeli: ' || (select string_agg(detail::text, ' | ' order by at, id) from lisans.events where type = 'installation.contact' and machine = pg_temp.m('5'));
   -- Engelli, süresi dolmuş ve başka bilgisayara bağlı lisans: reddin nedeni ayrı ayrı bir kez yazılır.
   r := pg_temp.op('b', 'create_license', jsonb_build_object('customer', 'Lisanslı Ofis', 'machine', pg_temp.m('2')));
   assert r ->> 'ok' = 'true', 'lisans: ' || r::text;
@@ -189,20 +199,20 @@ begin
   assert (select sum(requests) from lisans.usage_daily) = once + 1, 'yetkili çağrı sayılmalı';
 end $$;
 
--- 5) Özet: son beş giriş, en yenisi önce, adresiyle; hareketler ne kadar dolarsa dolsun görünür. Oturumun saati giriş kaydıyla aynıdır.
+-- 5) Özet: son on giriş, en yenisi önce, adresiyle; hareketler ne kadar dolarsa dolsun görünür. Oturumun saati giriş kaydıyla aynıdır.
 do $$
 declare
   r jsonb;
   t text;
 begin
   delete from lisans.events where type = 'operator.login';
-  for i in 1..7 loop
-    insert into lisans.events (type, actor, ip, detail, at) values ('operator.login', 'operator', '10.7.0.' || i, '{}', now() - make_interval(hours => 10 - i));
+  for i in 1..12 loop
+    insert into lisans.events (type, actor, ip, detail, at) values ('operator.login', 'operator', '10.7.0.' || i, '{}', now() - make_interval(hours => 20 - i));
   end loop;
   insert into lisans.events (type, actor, machine, ip, detail) select 'trial.repeated', 'servis', md5('g' || i), '10.8.0.1', '{}' from generate_series(1, 1200) i;
   r := pg_temp.op('b', 'overview');
   assert r ->> 'ok' = 'true', 'özet: ' || r::text;
-  assert (select string_agg(x ->> 'ip', ',') from jsonb_array_elements(r -> 'logins') x) = '10.7.0.7,10.7.0.6,10.7.0.5,10.7.0.4,10.7.0.3', 'son girişler: ' || coalesce((r -> 'logins')::text, 'yok');
+  assert (select string_agg(x ->> 'ip', ',') from jsonb_array_elements(r -> 'logins') x) = '10.7.0.12,10.7.0.11,10.7.0.10,10.7.0.9,10.7.0.8,10.7.0.7,10.7.0.6,10.7.0.5,10.7.0.4,10.7.0.3', 'son girişler: ' || coalesce((r -> 'logins')::text, 'yok');
   t := pg_temp.login('operator-parola-1', '10.0.0.8') ->> 'token';
   insert into t_sess values ('c', t);
   assert pg_temp.op('c', 'me') -> 'session' ->> 'createdAt' = pg_temp.op('c', 'overview') -> 'logins' -> 0 ->> 'at', 'oturumun saati kendi giriş kaydıyla aynı olmalı';
@@ -220,11 +230,14 @@ begin
   assert exists (select 1 from jsonb_array_elements(r -> 'attention') x where x ->> 'machine' = pg_temp.m('7') and x ->> 'kind' = 'license_ending'), 'lisanslı ofis listede olmalı';
 end $$;
 
--- 7) Kişisel bilgiyi sil: bilgisayarın ve ona bağlanmış lisansların geçmişinde ad, yetkili, telefon, e-posta ve müşteri adı kalmaz; başka ofisinki durur.
+-- 7) Kişisel bilgiyi sil: bilgisayarın geçmişinde ve ona bağlanmış lisansların bilgisayarsız kayıtlarında ad, yetkili, telefon, e-posta ve müşteri adı
+-- kalmaz. Başka ofisin ve lisansın sonradan geçtiği bilgisayarın geçmişi durur.
 do $$
 declare
   r jsonb;
   lid text;
+  anahtar text;
+  once text;
 begin
   perform pg_temp.act(jsonb_build_object('machine', pg_temp.m('8'), 'kind', 'trial', 'office', jsonb_build_object('name', 'Silinecek Ofis', 'contact', 'Silinecek Kişi',
     'phone', '0500 111 22 33', 'email', 'silinecek@ornek.test')), '10.6.0.1');
@@ -235,11 +248,27 @@ begin
   assert exists (select 1 from lisans.events where detail::text like '%Silinecek%'), 'ön koşul: geçmişte ad var';
   r := pg_temp.op('b', 'release_license', jsonb_build_object('id', lid));
   assert r ->> 'ok' = 'true', 'lisans ayrılır: ' || r::text;
+  -- Lisans yeni ofise geçer; üçüncü bir bilgisayar da aynı anahtarı dener.
+  r := pg_temp.op('b', 'update_license', jsonb_build_object('id', lid, 'customer', 'Yeni Ofis'));
+  assert r ->> 'ok' = 'true', 'lisansın yeni adı: ' || r::text;
+  select key into anahtar from lisans.licenses where id = lid;
+  r := pg_temp.act(jsonb_build_object('machine', pg_temp.m('a'), 'kind', 'license', 'licenseKey', anahtar), '10.6.0.2');
+  assert r ->> 'ok' = 'true', 'yeni bilgisayar: ' || r::text;
+  r := pg_temp.chk(jsonb_build_object('machine', pg_temp.m('a'), 'licenseId', lid,
+    'office', jsonb_build_object('name', 'Yeni Ofis', 'contact', 'Yeni Kişi', 'phone', '0500 444 55 66')), '10.6.0.2');
+  assert r ->> 'ok' = 'true', 'yeni ofisin bilgisi: ' || r::text;
+  r := pg_temp.act(jsonb_build_object('machine', pg_temp.m('b'), 'kind', 'license', 'licenseKey', anahtar), '10.6.0.3');
+  assert r ->> 'code' = 'LICENSE_IN_USE', 'üçüncü bilgisayar: ' || r::text;
+  select string_agg(concat_ws('·', id, ip, detail::text), ' | ' order by id) into once from lisans.events where machine in (pg_temp.m('a'), pg_temp.m('b'));
+  assert once like '%Yeni Kişi%' and once like '%10.6.0.3%', 'ön koşul: yeni ofisin ve üçüncü bilgisayarın geçmişi var: ' || once;
   r := pg_temp.op('b', 'forget_installation', jsonb_build_object('machine', pg_temp.m('8')));
   assert r ->> 'ok' = 'true', 'silme: ' || r::text;
-  assert not exists (select 1 from lisans.events where (machine = pg_temp.m('8') or license_id = lid) and (detail ?| array['office', 'contact', 'email', 'phone', 'customer'])),
-    'geçmişte kişisel bilgi kaldı: ' || (select string_agg(type || ' ' || detail::text, ' | ') from lisans.events where machine = pg_temp.m('8') or license_id = lid);
-  assert not exists (select 1 from lisans.events where (machine = pg_temp.m('8') or license_id = lid) and actor <> 'operator' and ip <> ''), 'ofisin adresi geçmişte kaldı';
+  assert not exists (select 1 from lisans.events where (machine = pg_temp.m('8') or (machine is null and license_id = lid)) and (detail ?| array['office', 'contact', 'email', 'phone', 'customer'])),
+    'geçmişte kişisel bilgi kaldı: ' || (select string_agg(type || ' ' || detail::text, ' | ') from lisans.events where machine = pg_temp.m('8') or (machine is null and license_id = lid));
+  assert not exists (select 1 from lisans.events where detail::text like '%Silinecek%'), 'silinen ofisin adı geçmişte kaldı';
+  assert not exists (select 1 from lisans.events where (machine = pg_temp.m('8') or (machine is null and license_id = lid)) and actor <> 'operator' and ip <> ''), 'ofisin adresi geçmişte kaldı';
+  assert once = (select string_agg(concat_ws('·', id, ip, detail::text), ' | ' order by id) from lisans.events where machine in (pg_temp.m('a'), pg_temp.m('b'))),
+    'lisansın geçtiği bilgisayarın geçmişi değişmemeli: ' || (select string_agg(concat_ws('·', id, ip, detail::text), ' | ' order by id) from lisans.events where machine in (pg_temp.m('a'), pg_temp.m('b')));
   assert exists (select 1 from lisans.events where license_id = lid and actor = 'operator' and ip <> ''), 'operatör işleminin adresi iz olarak durmalı';
   assert exists (select 1 from lisans.events where machine = pg_temp.m('9') and detail ->> 'customer' = 'Kalacak Ofis'), 'başka ofisin kaydı durmalı';
 end $$;

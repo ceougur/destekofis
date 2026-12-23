@@ -241,8 +241,8 @@ language plpgsql volatile set search_path = '' as $$
 declare
   d jsonb := coalesce(p_detail, '{}'::jsonb);
 begin
-  if exists (select 1 from lisans.events e where e.machine = p_machine and e.type = p_type and e.license_id is not distinct from p_license
-             and e.detail = d and e.at > now() - interval '1 day') then
+  if d = (select e.detail from lisans.events e where e.machine = p_machine and e.type = p_type and e.license_id is not distinct from p_license
+          and e.at > now() - interval '1 day' order by e.at desc, e.id desc limit 1) then
     return;
   end if;
   if (select count(*) from lisans.events e where e.ip = coalesce(p_ip, '') and e.type = p_type and e.at > now() - interval '1 day') >= 5 then
@@ -809,7 +809,7 @@ language sql stable set search_path = '' as $$
       order by ev.at desc limit 12) y), '[]'::jsonb),
     -- Son girişler hareket listesinden ayrı okunur: listenin 1.000 kayıt sınırı onları düşüremez.
     'logins', coalesce((select jsonb_agg(jsonb_build_object('at', lisans.iso(g.at), 'ip', g.ip) order by g.at desc) from (
-      select ev.at, ev.ip from lisans.events ev where ev.type = 'operator.login' order by ev.at desc limit 5) g), '[]'::jsonb))
+      select ev.at, ev.ip from lisans.events ev where ev.type = 'operator.login' order by ev.at desc limit 10) g), '[]'::jsonb))
 $$;
 
 create or replace function lisans.op_installations() returns jsonb
@@ -1073,9 +1073,11 @@ begin
   where machine = lisans.machine_of(p_args ->> 'machine')
   returning * into inst;
   if inst.machine is null then raise exception 'Kayıt bulunamadı.'; end if;
-  -- Geçmiş: bilgisayarın ve ona bağlanmış lisansların kayıtları. Operatörün kendi işlemlerinin adresi kişisel bilgi değildir, iz olarak kalır.
+  -- Geçmiş: bilgisayarın kayıtları ve ona bağlanmış lisansların bilgisayarsız kayıtları (lisans açılırken yazılan ad). Lisans sonradan başka bir
+  -- bilgisayara geçtiyse onun geçmişi durur. Operatörün kendi işlemlerinin adresi kişisel bilgi değildir, iz olarak kalır.
   update lisans.events set detail = detail - 'office' - 'contact' - 'email' - 'phone' - 'customer', ip = case when actor = 'operator' then ip else '' end
-  where machine = inst.machine or license_id in (select b.license_id from lisans.license_bindings b where b.machine = inst.machine);
+  where machine = inst.machine
+     or (machine is null and license_id in (select b.license_id from lisans.license_bindings b where b.machine = inst.machine));
   perform lisans.log('installation.forgotten', 'operator', inst.machine, null, p_ip, '{}'::jsonb);
   select * into l from lisans.best_license(inst.machine);
   return jsonb_build_object('ok', true, 'installation', lisans.installation_json(inst, l));
@@ -1089,8 +1091,7 @@ declare
   fails int;
 begin
   -- Açık kalmış bir oturumla mevcut parola tahmin edilemesin: yanlış deneme kaydedilir, 15 dakikada beşincisinde o oturum kapanır. Kayıt kalsın
-  -- diye hata yerine yanıt döner (raise yazılanı geri alır).
-  perform pg_advisory_xact_lock(hashtextextended('lisans.op_change_password', 0));
+  -- diye hata yerine yanıt döner (raise yazılanı geri alır). İstekler sırayla işlenir: kilidi operator_impl alır.
   select count(*) into fails from lisans.events where type = 'operator.password_failed' and at > now() - interval '15 minutes';
   if fails >= 5 then
     return lisans.reject('LOCKED', 'Mevcut parola art arda yanlış yazıldı. 15 dakika sonra tekrar deneyin.', 429);
@@ -1277,7 +1278,14 @@ begin
   if sess.token_hash is null then
     return lisans.reject('SESSION', 'Oturumunuz kapandı. Lütfen yeniden giriş yapın.', 401);
   end if;
+  -- Parola değiştirme sırayla işlenir. Kilit oturum satırından ÖNCE alınır: değişiklik öbür oturumları siler, karşılıklı bekleme olmasın.
+  if p_action = 'change_password' then
+    perform pg_advisory_xact_lock(hashtextextended('lisans.op_change_password', 0));
+  end if;
   update lisans.sessions set last_seen = now() where token_hash = sess.token_hash;
+  if not found then -- beklerken kapatılmış oturum
+    return lisans.reject('SESSION', 'Oturumunuz kapandı. Lütfen yeniden giriş yapın.', 401);
+  end if;
   begin
     case p_action
       when 'me' then

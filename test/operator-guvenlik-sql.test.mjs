@@ -68,4 +68,31 @@ describe("lisans.sql: operatör girişi ve kayıtlar (yerel PostgreSQL)", { skip
     assert.equal(codes.filter(code => code === "INVALID").length, 4, codes.join(" "));
     assert.equal(query("select count(*) from lisans.sessions"), "0", "beşinci yanlışta oturum kapanır");
   });
+
+  test("parola değişirken başka oturumdan gelen istek karşılıklı beklemeye girmez", async () => {
+    query("delete from lisans.events; delete from lisans.sessions");
+    const login = ip => query(`select public.lisans_operator(repeat('k', 40), null, 'login', '{"password": "operator-parola-1"}', '${ip}') ->> 'token'`);
+    const own = login("10.20.0.9");
+    const other = login("10.20.0.8");
+    const change = (token, current) => together([`select public.lisans_operator(repeat('k', 40), '${token}', 'change_password', '{"current": "${current}", "next": "yeni-parola-1"}', '10.20.0.9') - 'error'`]);
+    const waiting = async count => {
+      const until = Date.now() + 10_000;
+      while (query("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'") !== String(count)) {
+        assert.ok(Date.now() < until, `${count} istek beklemeye girmedi`);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    };
+    // Parola satırı dışarıdan tutulur: doğru parolalı istek kilidi almışken durur, öbür oturumun isteği tam o sırada gelir.
+    const holder = spawn("psql", args(db, []), { cwd: root });
+    holder.stdin.write("begin; select 1 from lisans.settings where key = 'operator_password' for update;\n");
+    while (query("select count(*) from pg_stat_activity where datname = current_database() and state = 'idle in transaction'") !== "1") await new Promise(resolve => setTimeout(resolve, 50));
+    const right = change(own, "operator-parola-1");
+    await waiting(1);
+    const wrong = change(other, "yanlis");
+    await waiting(2);
+    holder.stdin.end("commit;\n");
+    assert.deepEqual([await right, await wrong].map(([answer]) => JSON.parse(answer)), [{ ok: true }, { ok: false, code: "SESSION", status: 401 }]);
+    assert.equal(query("select count(*) from lisans.sessions"), "1", "yalnız değiştiren oturum kalır");
+    assert.equal(query(`select public.lisans_operator(repeat('k', 40), null, 'login', '{"password": "yeni-parola-1"}', '10.20.0.7') ->> 'ok'`), "true");
+  });
 });

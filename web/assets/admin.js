@@ -570,7 +570,7 @@
       confirmAction({
         eyebrow: "Çıkış",
         title: "Çıkış tamamlanamadı",
-        html: `<div class="note bad"><b>Oturumunuz hâlâ açık.</b> ${esc(error.message)}</div>
+        html: `<div class="note bad"><b>Oturumunuz açık kalmış olabilir.</b> ${esc(error.message)}</div>
           <p class="muted">Bu bilgisayarı başkası da kullanıyorsa sayfayı bırakmadan önce yeniden deneyin. Oturum 12 saat dolunca kendiliğinden kapanır.</p>`,
         confirmLabel: "Yeniden dene",
         task: logout,
@@ -707,15 +707,24 @@
     const days = grouped ? `<details class="ev-days"><summary>Günleri Göster</summary>${events.map(dayRow).join("")}</details>` : "";
     return `<div class="ev${ALERTS.has(event.type) ? " alert" : ""}${grouped ? " ev-group" : ""}"><time datetime="${esc(first)}">${esc(fmtDateTime(first))}</time><div><b>${esc(eventText(event))}</b>${sub ? `<div class="sub">${sub}</div>` : ""}${days}</div></div>`;
   }
-  // Bu oturumun dışındaki en yeni giriş, adresiyle: operatör yabancı bir girişi burada görür. (Oturum ile giriş kaydının saati aynıdır.)
-  function otherLoginHtml(logins) {
-    const own = state.session?.createdAt;
-    const other = (logins || []).find(login => login.at !== own);
-    if (!own || !other) return "";
-    const when = `${fmtDateTime(other.at)}${other.ip ? ` · adres ${other.ip}` : ""}`;
-    return Date.parse(other.at) > Date.parse(own)
-      ? `<div class="note bad" id="otherLogin"><b>Siz girdikten sonra yeniden giriş yapıldı:</b> ${esc(when)}. Bu giriş sizin değilse parolayı hemen değiştirin.</div>`
-      : `<p class="faint" id="otherLogin">Önceki giriş: ${esc(when)}</p>`;
+  // Bu oturumun dışındaki girişler, her adresin en yenisi: operatör yabancı bir girişi burada görür, kendi telefonunun girişi onu örtmez.
+  // (Oturum ile giriş kaydının saati aynıdır.) Parola sonradan değiştirildiyse o girişin oturumu kapanmıştır, uyarı yerine önceki girişlere yazılır.
+  function otherLoginHtml(logins, events) {
+    const own = Date.parse(state.session?.createdAt);
+    if (!own) return "";
+    const seen = new Set();
+    const others = (logins || []).filter(({ at, ip }) => Date.parse(at) !== own && !seen.has(ip) && seen.add(ip)).slice(0, 5);
+    const changed = Date.parse((events || []).find(({ type }) => type === "operator.password_changed")?.at) || 0;
+    const later = others.filter(({ at }) => Date.parse(at) > Math.max(own, changed));
+    const earlier = others.filter(login => !later.includes(login));
+    const list = rows => esc(rows.map(({ at, ip }) => `${fmtDateTime(at)}${ip ? ` (adres ${ip})` : ""}`).join(", "));
+    const warning = later.length
+      ? `<div class="note bad" id="laterLogins"><b>Siz girdikten sonra yeniden giriş yapıldı:</b> ${list(later)}. ${later.length > 1 ? "Bunlardan biri" : "Bu giriş"} sizin değilse parolayı hemen değiştirin.</div>`
+      : "";
+    const line = earlier.length
+      ? `<p class="faint" id="earlierLogins">${earlier.length > 1 ? "Önceki girişler" : "Önceki giriş"}: ${list(earlier)}. Tanımadığınız bir giriş varsa parolayı değiştirin.</p>`
+      : "";
+    return warning + line;
   }
   async function renderOverview(content, current) {
     // Liste ya da hareketler okunamazsa yalnız kendi kutusu nedeniyle söyler, sayfanın kalanı durur.
@@ -741,7 +750,7 @@
           : "Henüz hareket yok. Bir ofis demoyu başlattığında burada görünür.";
     content.innerHTML = `
       <div class="page-head">
-        <div><h1>Özet</h1><p>Programı kullanan ofislerin ve lisansların genel durumu. Kutulara tıklayınca ilgili liste açılır.</p>${otherLoginHtml(overview.logins)}</div>
+        <div><h1>Özet</h1><p>Programı kullanan ofislerin ve lisansların genel durumu. Kutulara tıklayınca ilgili liste açılır.</p>${otherLoginHtml(overview.logins, events)}</div>
         <div class="page-actions"><button class="btn btn-primary" type="button" data-act="new-license">+ Yeni lisans</button></div>
       </div>
       <div class="stats">
@@ -1532,6 +1541,10 @@
       event.preventDefault();
       const value = name => form.elements.namedItem(name).value;
       const error = $("[data-error]", form);
+      if (!value("current")) {
+        error.textContent = "Mevcut parolayı yazın."; // boş kutu yanlış deneme sayılmasın
+        return;
+      }
       if (value("next").length < 8) {
         error.textContent = "Yeni parola en az 8 karakter olmalı.";
         return;
