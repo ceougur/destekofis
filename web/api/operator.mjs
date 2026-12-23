@@ -38,7 +38,7 @@ export async function POST(request) {
   }
   const body = await readJson(request, 32_768).catch(() => null);
   if (!body) return json({ ok: false, code: "BAD_REQUEST", error: "Geçersiz istek." }, 400);
-  const action = String(body.action || "");
+  const action = typeof body.action === "string" ? body.action : "";
   const args = body.args && typeof body.args === "object" && !Array.isArray(body.args) ? body.args : {};
   const ip = clientIp(request);
   try {
@@ -68,6 +68,8 @@ export async function POST(request) {
     return json(result, 200, headers);
   } catch (error) {
     console.error(`[operator] ${action}: ${error?.code || "HATA"} ${error?.message}`);
+    // Çıkışta veritabanına ulaşılamasa da bu tarayıcının oturum belirteci silinir (belirtecin tek kopyası çerezdedir).
+    if (action === "logout") return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
     const message = error?.code === "CONFIG" ? `Sunucu ayarı eksik: ${error.message}` : "Sunucu şu anda yanıt veremiyor. Biraz sonra tekrar deneyin.";
     return json({ ok: false, code: "SERVICE_UNAVAILABLE", error: message }, 503);
   }

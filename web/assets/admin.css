@@ -198,6 +198,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Dikkat listesi */
 .attention { display: flex; flex-direction: column; gap: 10px; }
 .attn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.attn > div:first-child, .ev > div { min-width: 0; overflow-wrap: anywhere; } /* boşluksuz uzun ad ya da adres satırı taşırmasın */
 .attn b { display: block; }
 .attn .sub { display: block; color: var(--muted); font-size: 14px; }
 .attn .when { display: block; font-weight: 600; font-size: 14px; margin-top: 2px; }
@@ -245,6 +246,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .note.tip { background: var(--primary-soft); border-color: color-mix(in srgb, var(--primary) 25%, transparent); color: var(--text); }
 .note.warn { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 30%, transparent); color: var(--text); }
 .note.bad { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 30%, transparent); color: var(--text); }
+.page-head > div:first-child { min-width: 0; }
+.page-head .note { margin-top: 10px; max-width: 720px; overflow-wrap: anywhere; }
+.page-head .faint { font-size: 14px; overflow-wrap: anywhere; }
 .note ol, .note ul { margin: 6px 0 0; padding-left: 20px; }
 .keybox { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--radius); background: var(--surface-2); border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--border)); }
 .keybox .mono { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
