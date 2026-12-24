@@ -5,7 +5,7 @@
   "use strict";
 
   // Gösterim kuralları ayrı dosyada (assets/admin-kurallar.js; birim testi test/operator-kurallar.test.mjs).
-  const { hasLicense, edocTotals, EVENT_LIMIT, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
+  const { hasLicense, edocTotals, EVENT_LIMIT, addMonthsYmd, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -71,11 +71,6 @@
   const endOfDay = ymd => new Date(`${ymd}T23:59:59+03:00`).toISOString();
   const ymdOf = date => new Date(date.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
   const addDays = (base, days) => new Date(base.getTime() + days * DAY);
-  const addMonths = (base, months) => {
-    const date = new Date(base);
-    date.setMonth(date.getMonth() + months);
-    return date;
-  };
   const lower = value => String(value || "").toLocaleLowerCase("tr-TR");
   // Ofisin yazdığı e-posta sade bir adresse bağlantı olur; ek alıcı ya da ileti metni taşıyan (?, &, virgül, %) değer düz yazı kalır.
   const mailHtml = email => (/^[^\s@,;?&%<>"]+@[^\s@,;?&%<>"]+$/.test(email) ? `<a class="tel" href="mailto:${esc(email)}">${esc(email)}</a>` : esc(email));
@@ -1146,7 +1141,7 @@
       const term = field("term").value;
       if (term === "forever") return { ok: true, value: null };
       if (term === "date") return field("date").value ? { ok: true, value: endOfDay(field("date").value) } : { ok: false };
-      return { ok: true, value: endOfDay(ymdOf(addMonths(base, months[term]))) };
+      return { ok: true, value: endOfDay(addMonthsYmd(ymdOf(base), months[term])) };
     };
     const update = () => {
       field("date").hidden = field("term").value !== "date";
@@ -1330,7 +1325,7 @@
       const term = field("term").value;
       if (term === "forever") return { ok: true, value: null };
       if (term === "date") return field("date").value ? { ok: true, value: endOfDay(field("date").value) } : { ok: false };
-      return { ok: true, value: endOfDay(ymdOf(addMonths(new Date(), term === "2y" ? 24 : 12))) };
+      return { ok: true, value: endOfDay(addMonthsYmd(ymdOf(new Date()), term === "2y" ? 24 : 12)) };
     };
     const update = () => {
       field("date").hidden = field("term").value !== "date";
