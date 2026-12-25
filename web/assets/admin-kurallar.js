@@ -102,5 +102,13 @@
     return !twoMonthsPassed(oldest.at, now);
   }
 
-  globalThis.OperatorKurallari = Object.freeze({ EVENT_LIMIT, ymdIstanbul, addMonthsYmd, twoMonthsPassed, isHiddenTrial, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached });
+  // ---------- e-Belge Kullanımı ----------
+  // Toplam satırı bütün ofisleri, alt satır bunların lisansı olmayanlarını sayar; hiçbir ofis listeden düşmez.
+  const hasLicense = item => Boolean(text(item.licenseKey));
+  function edocTotals(items) {
+    const total = list => ({ count: list.length, ...Object.fromEntries(["efatura", "earsiv", "esmm", "total"].map(key => [key, list.reduce((sum, item) => sum + (Number(item[key]) || 0), 0)])) });
+    return { all: total(items), unlicensed: total(items.filter(item => !hasLicense(item))) };
+  }
+
+  globalThis.OperatorKurallari = Object.freeze({ hasLicense, edocTotals, EVENT_LIMIT, ymdIstanbul, addMonthsYmd, twoMonthsPassed, isHiddenTrial, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached });
 })();

@@ -31,7 +31,7 @@ afterEach(() => {
 
 test("çıktı tek, dondurulmuş nesne; adlar kesin", () => {
   assert.ok(Object.isFrozen(K));
-  assert.deepEqual(Object.keys(K).sort(), ["EVENT_LIMIT", "addMonthsYmd", "groupEvents", "isHiddenTrial", "limitReached", "overviewCounts", "overviewEvents", "splitAttention", "splitInstallations", "twoMonthsPassed", "ymdIstanbul"]);
+  assert.deepEqual(Object.keys(K).sort(), ["EVENT_LIMIT", "addMonthsYmd", "edocTotals", "groupEvents", "hasLicense", "isHiddenTrial", "limitReached", "overviewCounts", "overviewEvents", "splitAttention", "splitInstallations", "twoMonthsPassed", "ymdIstanbul"]);
   assert.equal(K.EVENT_LIMIT, 1000);
 });
 
@@ -216,4 +216,13 @@ test("tarayıcının saat dilimi sonucu değiştirmez (hücre 19)", () => {
   assert.deepEqual(offsets, [0, 300, -780, -180], "saat dilimi gerçekten değişti");
   assert.equal(new Set(results).size, 1);
   assert.deepEqual(JSON.parse(results[0]), [[["license.stop_sent", 10, "2026-12-11", "2026-12-20", true], ["license.created", 1, "2026-12-11", "2026-12-11", false]], "2027-02-28", false, true]);
+});
+
+test("e-Belge kullanımı: toplam bütün ofisler, alt satır yalnız lisansı olmayanlar", () => {
+  const row = (licenseKey, efatura, earsiv, esmm) => ({ licenseKey, efatura, earsiv, esmm, total: efatura + earsiv + esmm });
+  const items = freeze([row("DO-AAAAA-AAAAA-AAAAA-AAAAA", 4, 2, 1), row("DO-BBBBB-BBBBB-BBBBB-BBBBB", 11, 6, 3), row(null, 200, 70, 30)]);
+  assert.deepEqual(items.map(item => item.total), [7, 20, 300], "ön koşul: üç ofisin sayıları farklı");
+  assert.deepEqual(K.edocTotals(items), { all: { count: 3, efatura: 215, earsiv: 78, esmm: 34, total: 327 }, unlicensed: { count: 1, efatura: 200, earsiv: 70, esmm: 30, total: 300 } });
+  assert.deepEqual(K.edocTotals(items.slice(0, 2)).unlicensed, { count: 0, efatura: 0, earsiv: 0, esmm: 0, total: 0 });
+  assert.deepEqual([null, undefined, "", " ", "DO-AAAAA-AAAAA-AAAAA-AAAAA"].map(licenseKey => K.hasLicense({ licenseKey })), [false, false, false, false, true]);
 });
