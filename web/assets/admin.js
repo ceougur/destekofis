@@ -5,7 +5,7 @@
   "use strict";
 
   // Gösterim kuralları ayrı dosyada (assets/admin-kurallar.js; birim testi test/operator-kurallar.test.mjs).
-  const { hasLicense, edocTotals, EVENT_LIMIT, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
+  const { hasLicense, edocTotals, EVENT_LIMIT, addMonthsYmd, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -71,11 +71,6 @@
   const endOfDay = ymd => new Date(`${ymd}T23:59:59+03:00`).toISOString();
   const ymdOf = date => new Date(date.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
   const addDays = (base, days) => new Date(base.getTime() + days * DAY);
-  const addMonths = (base, months) => {
-    const date = new Date(base);
-    date.setMonth(date.getMonth() + months);
-    return date;
-  };
   const lower = value => String(value || "").toLocaleLowerCase("tr-TR");
   // Ofisin yazdığı e-posta sade bir adresse bağlantı olur; ek alıcı ya da ileti metni taşıyan (?, &, virgül, %) değer düz yazı kalır.
   const mailHtml = email => (/^[^\s@,;?&%<>"]+@[^\s@,;?&%<>"]+$/.test(email) ? `<a class="tel" href="mailto:${esc(email)}">${esc(email)}</a>` : esc(email));
@@ -692,12 +687,13 @@
     </div>`;
   }
   // Satır alır (admin-kurallar.js groupEvents): cümle ve ofis en yeni kayıttan; tekrar eden uyarının günleri açılır satırdadır.
-  function eventRow({ events, count, first, last, older }) {
+  // "link" kapalıysa ofis adı düz yazıdır: ofis ve lisans kartının Geçmiş'inde ad düğme değildir.
+  function eventRow({ events, count, first, last, older }, { link = true } = {}) {
     const event = events[0];
     const grouped = count > 1 || older;
     let who = "";
-    if (event.machine && event.officeName) who = `<button class="who" type="button" data-act="open-installation" data-machine="${esc(event.machine)}">${esc(event.officeName)}</button>`;
-    else if (event.licenseId && event.officeName && event.type !== "license.deleted") who = `<button class="who" type="button" data-act="open-license" data-id="${esc(event.licenseId)}">${esc(event.officeName)}</button>`;
+    if (link && event.machine && event.officeName) who = `<button class="who" type="button" data-act="open-installation" data-machine="${esc(event.machine)}">${esc(event.officeName)}</button>`;
+    else if (link && event.licenseId && event.officeName && event.type !== "license.deleted") who = `<button class="who" type="button" data-act="open-license" data-id="${esc(event.licenseId)}">${esc(event.officeName)}</button>`;
     else if (event.officeName) who = esc(event.officeName);
     else if (event.machine) who = `<span class="mono">${esc(installCode(event.machine))}</span>`;
     const detail = events.every(entry => eventDetail(entry) === eventDetail(event)) ? esc(eventDetail(event)) : "";
@@ -773,7 +769,7 @@
       </section>
       <section class="card">
         <div class="card-head"><h2>Son hareketler</h2><a class="link-btn" href="#hareketler">Tümünü gör</a></div>
-        ${recent.length ? `<div class="timeline">${recent.map(eventRow).join("")}</div>` : `<div class="empty">${esc(noEvents)}</div>`}
+        ${recent.length ? `<div class="timeline">${recent.map(row => eventRow(row)).join("")}</div>` : `<div class="empty">${esc(noEvents)}</div>`}
       </section>`;
     const infraSection = $("#infraSection", content);
     infraSection.addEventListener("click", event => {
@@ -849,7 +845,7 @@
       const items = (await api("events", { ...args, limit: EVENT_LIMIT })).items;
       if (!box.isConnected) return;
       const rows = groupEvents(items, { now: new Date(), window: false });
-      box.innerHTML = `${rows.length ? rows.map(eventRow).join("") : '<p class="faint">Kayıt yok.</p>'}${items.length >= EVENT_LIMIT ? '<p class="faint">Son 1.000 kayıt gösteriliyor.</p>' : ""}`;
+      box.innerHTML = `${rows.length ? rows.map(row => eventRow(row, { link: false })).join("") : '<p class="faint">Kayıt yok.</p>'}${items.length >= EVENT_LIMIT ? '<p class="faint">Son 1.000 kayıt gösteriliyor.</p>' : ""}`;
     } catch (error) {
       if (box.isConnected) box.innerHTML = `<p class="faint">${esc(error.message)}</p>`;
     }
@@ -1146,7 +1142,7 @@
       const term = field("term").value;
       if (term === "forever") return { ok: true, value: null };
       if (term === "date") return field("date").value ? { ok: true, value: endOfDay(field("date").value) } : { ok: false };
-      return { ok: true, value: endOfDay(ymdOf(addMonths(base, months[term]))) };
+      return { ok: true, value: endOfDay(addMonthsYmd(ymdOf(base), months[term])) };
     };
     const update = () => {
       field("date").hidden = field("term").value !== "date";
@@ -1330,7 +1326,7 @@
       const term = field("term").value;
       if (term === "forever") return { ok: true, value: null };
       if (term === "date") return field("date").value ? { ok: true, value: endOfDay(field("date").value) } : { ok: false };
-      return { ok: true, value: endOfDay(ymdOf(addMonths(new Date(), term === "2y" ? 24 : 12))) };
+      return { ok: true, value: endOfDay(addMonthsYmd(ymdOf(new Date()), term === "2y" ? 24 : 12)) };
     };
     const update = () => {
       field("date").hidden = field("term").value !== "date";
@@ -1485,7 +1481,7 @@
     const draw = () => {
       const test = EVENT_FILTERS.find(([key]) => key === state.filters.hareketler)?.[2] || (() => true);
       const shown = rows.filter(row => test(row.events[0]));
-      $("#eventList", content).innerHTML = shown.length ? shown.map(eventRow).join("") : '<p class="faint">Bu süzgece uyan hareket yok.</p>';
+      $("#eventList", content).innerHTML = shown.length ? shown.map(row => eventRow(row)).join("") : '<p class="faint">Bu süzgece uyan hareket yok.</p>';
     };
     $$(".chip", content).forEach(chip =>
       chip.addEventListener("click", () => {

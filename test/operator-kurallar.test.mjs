@@ -1,6 +1,7 @@
 // Operatör Merkezi'nin gösterim kuralları (web/assets/admin-kurallar.js): iki ay sınırı, eski denemelerin gizlenmesi,
 // tekrar eden uyarıların tek satıra inmesi, özet kutuları. Beklenen sayılar iş emrinin kabul hücrelerinden yazılmıştır.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 
 await import("../web/assets/admin-kurallar.js");
@@ -44,6 +45,15 @@ test("İstanbul günü ve ay ekleme (ay sonu, artık yıl)", () => {
   assert.equal(K.addMonthsYmd("2027-08-31", 1), "2027-09-30");
   assert.equal(K.addMonthsYmd("2026-10-15", 2), "2026-12-15");
   assert.equal(K.addMonthsYmd("2026-11-30", 2), "2027-01-30");
+  assert.equal(K.addMonthsYmd("2027-01-31", 1), "2027-02-28");
+  assert.equal(K.addMonthsYmd("2027-08-31", 6), "2028-02-29");
+  assert.equal(K.addMonthsYmd("2028-02-29", 12), "2029-02-28");
+});
+
+test("lisans süresi aynı ay kuralıyla uzar: sayfada bilgisayarın saatiyle ay ekleyen hesap yok", () => {
+  const code = readFileSync(new URL("../web/assets/admin.js", import.meta.url), "utf8").split(/\r?\n/).filter(line => !line.trim().startsWith("//")).join("\n");
+  assert.equal(code.includes("setMonth("), false, "setMonth( taşan günü sonraki aya kaydırır");
+  assert.equal(code.split("addMonthsYmd(").length - 1, 2, "Süreyi değiştir ve Yeni lisans");
 });
 
 test("iki ay doldu: gün sınırı, ay sonu, boş değer (hücre 8, 9, 10)", () => {
