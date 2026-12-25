@@ -325,6 +325,14 @@ language sql stable set search_path = '' as $$
   limit 1
 $$;
 
+-- Gönderilen numara bu bilgisayarın mı: kendi denemesi ya da (geçmişte de olsa) bağlandığı bir lisans.
+create or replace function lisans.own_number(p_machine text, p_lid text) returns boolean
+language sql stable set search_path = '' as $$
+  select exists (select 1 from lisans.installations i where i.machine = p_machine and i.trial_id = p_lid)
+      or exists (select 1 from lisans.license_bindings b where b.license_id = p_lid and b.machine = p_machine)
+$$;
+revoke all on function lisans.own_number(text, text) from public;
+
 create or replace function lisans.trial_claims(i lisans.installations) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object(
@@ -504,6 +512,21 @@ begin
 
   if p_body ->> 'kind' = 'trial' then
     select * into inst from lisans.installations where machine = m for update;
+    -- Bağlı lisansı engelli ya da süresi dolmuş bilgisayarda yeni (ya da süren) deneme verilmez. Bitmiş deneme aşağıda bugünkü gibi döner.
+    select * into lic from lisans.best_license(m);
+    if lic.id is not null and (lic.status = 'blocked' or (lic.expires_at is not null and lic.expires_at <= now()))
+       and (inst.trial_id is null or (inst.trial_status = 'active' and inst.trial_expires_at > now())) then
+      perform lisans.log_once('license.rejected', m, lic.id, p_ip, jsonb_build_object('reason', case when lic.status = 'blocked' then 'blocked' else 'expired' end));
+      return case when lic.status = 'blocked'
+        then lisans.reject('LICENSE_BLOCKED', coalesce(nullif(lic.message, ''), 'Bu lisans engellenmiş.'))
+        else lisans.reject('LICENSE_EXPIRED', 'Bu lisansın süresi dolmuş.') end;
+    end if;
+    if inst.trial_id is null and coalesce(p_ip, '') <> '' then
+      -- Aynı adresin yeni denemeleri sırayla işlenir: aynı anda gelen istekler birbirinin kaydını görür. Beklerken bu bilgisayarın öbür isteği
+      -- denemeyi açmış olabilir: satır kilitten sonra yeniden okunur (o istek sayılmaz, denemesi döner).
+      perform pg_advisory_xact_lock(hashtextextended('lisans.trial ' || p_ip, 0));
+      select * into inst from lisans.installations where machine = m for update;
+    end if;
     if inst.trial_id is null then
       select count(*) into recent from lisans.events
       where ip = coalesce(p_ip, '') and type = 'trial.started' and at > now() - interval '1 day';
@@ -608,8 +631,9 @@ begin
   where machine = m
   returning * into inst;
 
-  -- Denemenin 3. gününde program firma ve iletişim bilgisini doğrulama isteğiyle gönderir.
-  if inst.machine is not null and jsonb_typeof(p_body -> 'office') = 'object' and lisans.txt(p_body -> 'office', 'name', 120) <> '' then
+  -- Denemenin 3. gününde program firma ve iletişim bilgisini doğrulama isteğiyle gönderir. Numara bu bilgisayarın değilse yalnız yan bilgi
+  -- yazılmaz; yanıt değişmez.
+  if inst.machine is not null and lisans.own_number(m, lid) and jsonb_typeof(p_body -> 'office') = 'object' and lisans.txt(p_body -> 'office', 'name', 120) <> '' then
     update lisans.installations set
       office_name = lisans.txt(p_body -> 'office', 'name', 120),
       contact = coalesce(nullif(lisans.txt(p_body -> 'office', 'contact', 120), ''), contact),
@@ -674,7 +698,7 @@ begin
   r := lisans.check_impl(p_secret, p_body, p_ip);
   -- e-Belge kullanımı yalnız kabul edilen doğrulamada yazılır; ayrı alt işlemdedir: hata olursa yalnız bu kayıt geri alınır,
   -- lisans yanıtı (r) değişmez.
-  if r ->> 'ok' = 'true' then
+  if r ->> 'ok' = 'true' and lisans.own_number(lisans.machine_of(p_body ->> 'machine'), p_body ->> 'licenseId') then
     begin
       perform lisans.record_edoc_usage(lisans.machine_of(p_body ->> 'machine'), p_body);
     exception when others then

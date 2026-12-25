@@ -5,7 +5,7 @@
   "use strict";
 
   // Gösterim kuralları ayrı dosyada (assets/admin-kurallar.js; birim testi test/operator-kurallar.test.mjs).
-  const { EVENT_LIMIT, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
+  const { hasLicense, edocTotals, EVENT_LIMIT, splitInstallations, overviewCounts, splitAttention, groupEvents, overviewEvents, limitReached } = globalThis.OperatorKurallari;
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
   const esc = value => String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
@@ -1427,18 +1427,19 @@
     return text.charAt(0).toLocaleUpperCase("tr-TR") + text.slice(1);
   };
   function edocTableHtml(items) {
-    const sum = key => items.reduce((total, item) => total + (Number(item[key]) || 0), 0);
+    const { all, unlicensed } = edocTotals(items);
     const num = value => `<td class="num">${esc(fmtInt(value))}</td>`;
     const body = items.map(item => `<tr>
-        <td><b>${esc(item.officeName || "Adı Yazılmamış Ofis")}</b><span class="sub mono">${esc(installCode(item.machine))}</span></td>
+        <td><b>${esc(item.officeName || "Adı Yazılmamış Ofis")}</b><span class="sub mono">${esc(installCode(item.machine))}</span>${hasLicense(item) ? "" : '<span class="sub">Bu Bilgisayarda Lisans Yok</span>'}</td>
         <td>${esc(fmtMonth(item.month))}</td>
         ${num(item.efatura)}${num(item.earsiv)}${num(item.esmm)}<td class="num"><b>${esc(fmtInt(item.total))}</b></td>
         <td><span class="sub">${esc(fmtDateTime(item.updatedAt))}</span><span class="sub">${item.version ? `Sürüm ${esc(item.version)}` : ""}</span></td>
       </tr>`).join("");
+    const totalRow = (label, sum) => `<tr><td>${label}</td><td>${esc(fmtInt(sum.count))} satır</td>${num(sum.efatura)}${num(sum.earsiv)}${num(sum.esmm)}<td class="num"><b>${esc(fmtInt(sum.total))}</b></td><td></td></tr>`;
     return `<div class="table-wrap"><table class="usage-table">
       <thead><tr><th>Ofis</th><th>Ay</th><th class="num">e-Fatura</th><th class="num">e-Arşiv</th><th class="num">e-SMM</th><th class="num">Toplam</th><th>Son Bildirim</th></tr></thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td>TOPLAM</td><td>${esc(fmtInt(items.length))} satır</td>${num(sum("efatura"))}${num(sum("earsiv"))}${num(sum("esmm"))}<td class="num"><b>${esc(fmtInt(sum("total")))}</b></td><td></td></tr></tfoot>
+      <tfoot>${totalRow("TOPLAM", all)}${unlicensed.count ? totalRow("Bunun Lisansı Olmayan Bilgisayarları", unlicensed) : ""}</tfoot>
     </table></div>`;
   }
   async function renderEdocUsage(content, current) {

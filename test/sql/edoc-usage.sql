@@ -179,4 +179,31 @@ do $$ begin
   assert not has_function_privilege('anon', 'lisans.record_edoc_usage(text, jsonb)', 'execute'), 'anon record_edoc_usage çalıştırabiliyor';
 end $$;
 
+-- 9) Sayı yalnız bu bilgisayarın numarasıyla yazılır. Lisanslı bilgisayarda eşleşmeyen numara: yanıt kabul, satır aynı kalır; lisans panelden
+-- verildikten sonra eski deneme numarasıyla gelen ilk bildirim yazılır.
+do $$
+declare
+  c record;
+  r jsonb;
+  lid text;
+  g jsonb;
+begin
+  select * into c from t_ctx;
+  r := public.lisans_operator(c.secret, (select token from t_sess), 'create_license', jsonb_build_object('customer', 'Lisanslı Ofis', 'machine', c.m), '');
+  assert r ->> 'ok' = 'true', 'ön koşul, lisans: ' || r::text;
+  lid := r -> 'license' ->> 'id';
+  g := pg_temp.body(jsonb_build_object('edoc', jsonb_build_array(pg_temp.urow(c.cur, 'live', '11', '12', '13'))));
+  r := public.lisans_check(c.secret, g, '10.0.0.1');
+  assert r -> 'claims' ->> 'licenseId' = lid, 'lisans teslim edilmeli: ' || r::text;
+  assert (select (efatura, earsiv, esmm) = (11, 12, 13) from lisans.edoc_usage where machine = c.m and month = c.cur and env = 'live'), 'eski deneme numarasıyla gelen ilk bildirim yazılmalı';
+  g := g || jsonb_build_object('licenseId', 'DO-BASKA-NUMARA', 'usage', jsonb_build_object('edoc', jsonb_build_array(pg_temp.urow(c.cur, 'live', '900', '900', '900'), pg_temp.urow(c.prev1, 'test', '900', '900', '900'))));
+  r := public.lisans_check(c.secret, g, '10.0.0.1');
+  assert r ->> 'ok' = 'true' and r -> 'claims' ->> 'licenseId' = lid, 'eşleşmeyen numaranın yanıtı değişmemeli: ' || r::text;
+  assert (select (efatura, earsiv, esmm) = (11, 12, 13) from lisans.edoc_usage where machine = c.m and month = c.cur and env = 'live'), 'eşleşmeyen numara e-Belge sayısını değiştirdi';
+  assert not exists (select 1 from lisans.edoc_usage where machine = c.m and month = c.prev1 and env = 'test'), 'eşleşmeyen numara e-Belge satırı yazdı';
+  g := g || jsonb_build_object('licenseId', lid, 'usage', jsonb_build_object('edoc', jsonb_build_array(pg_temp.urow(c.cur, 'live', '21', '22', '23'))));
+  r := public.lisans_check(c.secret, g, '10.0.0.1');
+  assert (select (efatura, earsiv, esmm) = (21, 22, 23) from lisans.edoc_usage where machine = c.m and month = c.cur and env = 'live'), 'lisans numarasıyla gelen bildirim yazılmalı: ' || r::text;
+end $$;
+
 select 'EDOC_USAGE_SQL_TAMAM' as sonuc;

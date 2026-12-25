@@ -272,4 +272,93 @@ begin
   assert exists (select 1 from lisans.events where license_id = lid and actor = 'operator' and ip <> ''), 'operatör işleminin adresi iz olarak durmalı';
   assert exists (select 1 from lisans.events where machine = pg_temp.m('9') and detail ->> 'customer' = 'Kalacak Ofis'), 'başka ofisin kaydı durmalı';
 end $$;
+-- 8) İletişim bilgisi yalnız bu bilgisayarın numarasıyla (kendi denemesi ya da bağlandığı bir lisans) yazılır; yanıt numaraya göre değişmez.
+do $$
+declare
+  r jsonb;
+  r2 jsonb;
+  deneme text;
+  lid text;
+  kurulum text;
+  lisans_satiri text;
+begin
+  r := pg_temp.act(jsonb_build_object('machine', md5('iletisim'), 'kind', 'trial', 'office', jsonb_build_object('name', 'İlk Ofis', 'phone', '0500 100 00 01')), '10.11.0.1');
+  assert r ->> 'ok' = 'true', 'ön koşul, deneme: ' || r::text;
+  deneme := r -> 'claims' ->> 'licenseId';
+  -- (b) denemenin kendi numarası
+  r := pg_temp.chk(jsonb_build_object('machine', md5('iletisim'), 'licenseId', deneme, 'office', jsonb_build_object('name', 'Deneme Ofisi', 'phone', '0500 100 00 02')), '10.11.0.1');
+  assert r ->> 'ok' = 'true', 'deneme numarasıyla doğrulama: ' || r::text;
+  assert (select office_name || phone from lisans.installations where machine = md5('iletisim')) = 'Deneme Ofisi0500 100 00 02', 'deneme numarasıyla gelen bilgi yazılmalı';
+  -- (c) lisans panelden verilince ilk istek eski deneme numarasıyla gelir
+  r := pg_temp.op('b', 'create_license', jsonb_build_object('customer', 'Panel Müşterisi', 'machine', md5('iletisim')));
+  assert r ->> 'ok' = 'true', 'ön koşul, lisans: ' || r::text;
+  lid := r -> 'license' ->> 'id';
+  r := pg_temp.chk(jsonb_build_object('machine', md5('iletisim'), 'licenseId', deneme, 'office', jsonb_build_object('name', 'Panelden Sonra', 'phone', '0500 100 00 03')), '10.11.0.2');
+  assert r -> 'claims' ->> 'licenseId' = lid, 'lisans teslim edilmeli: ' || r::text;
+  assert (select office_name || phone from lisans.installations where machine = md5('iletisim')) = 'Panelden Sonra0500 100 00 03', 'lisans verildikten sonra eski deneme numarasıyla gelen bilgi yazılmalı';
+  -- (a) bu bilgisayara ait olmayan numara: yanıt aynı, kurulum ve lisans satırı aynı, iletişim kaydı yok
+  select concat_ws('·', office_name, contact, email, phone) into kurulum from lisans.installations where machine = md5('iletisim');
+  select concat_ws('·', customer, contact, email, phone, updated_at) into lisans_satiri from lisans.licenses where id = lid;
+  r := pg_temp.chk(jsonb_build_object('machine', md5('iletisim'), 'licenseId', 'DO-BASKA-NUMARA'), '10.11.0.3');
+  r2 := pg_temp.chk(jsonb_build_object('machine', md5('iletisim'), 'licenseId', 'DO-BASKA-NUMARA', 'office', jsonb_build_object('name', 'Başka Ad', 'contact', 'Başka Kişi', 'email', 'baska@ornek.test', 'phone', '0500 999 99 99')), '10.11.0.3');
+  assert r2 ->> 'ok' = 'true' and r2 -> 'claims' ->> 'licenseId' = lid, 'eşleşmeyen numara da lisans belirtecini almalı: ' || r2::text;
+  assert r #- '{claims,issuedAt}' = r2 #- '{claims,issuedAt}', 'yanıt yan bilgiye göre değişti: ' || r2::text;
+  assert (select concat_ws('·', office_name, contact, email, phone) from lisans.installations where machine = md5('iletisim')) = kurulum, 'eşleşmeyen numara kurulum satırını değiştirdi';
+  assert (select concat_ws('·', customer, contact, email, phone, updated_at) from lisans.licenses where id = lid) = lisans_satiri, 'eşleşmeyen numara lisans satırını değiştirdi';
+  assert not exists (select 1 from lisans.events where type = 'installation.contact' and ip = '10.11.0.3'), 'eşleşmeyen numara iletişim kaydı yazdı';
+  -- (d) bağı kalkmış lisansın numarası (bağ geçmişi durur)
+  r := pg_temp.op('b', 'release_license', jsonb_build_object('id', lid));
+  assert r ->> 'ok' = 'true', 'ön koşul, ayırma: ' || r::text;
+  r := pg_temp.chk(jsonb_build_object('machine', md5('iletisim'), 'licenseId', lid, 'office', jsonb_build_object('name', 'Ayrılan Ofis', 'phone', '0500 100 00 04')), '10.11.0.4');
+  assert (select office_name || phone from lisans.installations where machine = md5('iletisim')) = 'Ayrılan Ofis0500 100 00 04', 'bağı kalkmış lisans numarasıyla gelen bilgi yazılmalı';
+  assert not has_function_privilege('anon', 'lisans.own_number(text, text)', 'execute'), 'anon own_number çalıştırabiliyor';
+end $$;
+
+-- 9) Bağlı lisansı engelli ya da süresi dolmuş bilgisayarın deneme isteği: hiç denemesi yoksa ya da denemesi sürüyorsa reddedilir; bitmiş deneme olduğu
+-- gibi döner; geçerli lisans varsa hiçbir şey değişmez.
+do $$
+declare
+  h record;
+  r jsonb;
+  k text;
+  n int := 0;
+begin
+  for h in select * from (values
+    ('yok', 'yok', null), ('gecerli', 'yok', null), ('engelli', 'yok', 'LICENSE_BLOCKED'), ('bitmis', 'yok', 'LICENSE_EXPIRED'),
+    ('yok', 'bitmis', null), ('gecerli', 'bitmis', null), ('engelli', 'bitmis', null), ('bitmis', 'bitmis', null),
+    ('engelli', 'suren', 'LICENSE_BLOCKED'), ('bitmis', 'suren', 'LICENSE_EXPIRED'), ('engelli+gecerli', 'yok', null)) v(lisans, deneme, kod)
+  loop
+    n := n + 1;
+    k := md5('hucre ' || n);
+    if h.deneme <> 'yok' then
+      r := pg_temp.act(jsonb_build_object('machine', k, 'kind', 'trial'), '10.12.0.' || n);
+      assert r ->> 'ok' = 'true', 'ön koşul, deneme: ' || r::text;
+      if h.deneme = 'bitmis' then update lisans.installations set trial_expires_at = now() - interval '3 days' where machine = k; end if;
+    end if;
+    if h.lisans <> 'yok' then
+      r := pg_temp.op('b', 'create_license', jsonb_build_object('customer', 'Hücre ' || n, 'machine', k));
+      assert r ->> 'ok' = 'true', 'ön koşul, lisans: ' || r::text;
+      if h.lisans like 'engelli%' then update lisans.licenses set status = 'blocked', message = 'Ödeme bekleniyor.' where machine = k; end if;
+      if h.lisans = 'bitmis' then update lisans.licenses set expires_at = now() - interval '2 days' where machine = k; end if;
+      if h.lisans = 'engelli+gecerli' then insert into lisans.licenses (id, key, customer, machine) values ('DO-IKINCI-' || n, lisans.new_key(), 'Hücre ' || n, k); end if;
+    end if;
+    r := pg_temp.act(jsonb_build_object('machine', k, 'kind', 'trial'), '10.12.1.' || n);
+    if h.kod is null then
+      assert r ->> 'ok' = 'true' and r -> 'claims' ->> 'kind' = 'trial', format('lisans %s, deneme %s: deneme yanıtı değişmemeli: %s', h.lisans, h.deneme, r);
+      assert ((r -> 'claims' ->> 'expiresAt')::timestamptz > now()) = (h.deneme <> 'bitmis'), format('lisans %s, deneme %s: denemenin süresi yanlış: %s', h.lisans, h.deneme, r);
+    else
+      assert r ->> 'code' = h.kod, format('lisans %s, deneme %s: %s beklendi: %s', h.lisans, h.deneme, h.kod, r);
+      assert r ->> 'error' = case h.kod when 'LICENSE_BLOCKED' then 'Ödeme bekleniyor.' else 'Bu lisansın süresi dolmuş.' end, 'ret iletisi: ' || r::text;
+      assert not r ? 'claims', 'reddedilen isteğe belirteç verilmez: ' || r::text;
+      assert (select count(*) from lisans.events where machine = k and type = 'license.rejected') = 1, 'ret kaydı bir kez yazılmalı';
+      perform pg_temp.act(jsonb_build_object('machine', k, 'kind', 'trial'), '10.12.1.' || n);
+      assert (select count(*) from lisans.events where machine = k and type = 'license.rejected') = 1, 'yinelenen ret yeniden yazılmaz';
+      assert (select trial_id is null from lisans.installations where machine = k) = (h.deneme = 'yok'), 'reddedilen istek deneme başlattı';
+    end if;
+  end loop;
+  -- Engel kalkınca deneme yolu yeniden açılır.
+  update lisans.licenses set status = 'active' where machine = md5('hucre 3');
+  r := pg_temp.act(jsonb_build_object('machine', md5('hucre 3'), 'kind', 'trial'), '10.12.2.1');
+  assert r ->> 'ok' = 'true', 'engel kalktıktan sonra: ' || r::text;
+end $$;
 select 'OPERATOR_GUVENLIK_SQL_TAMAM';

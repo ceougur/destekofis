@@ -69,6 +69,63 @@ describe("lisans.sql: operatör girişi ve kayıtlar (yerel PostgreSQL)", { skip
     assert.equal(query("select count(*) from lisans.sessions"), "0", "beşinci yanlışta oturum kapanır");
   });
 
+  test("aynı adresten aynı anda gelen deneme isteklerinden günde tam beşi kabul edilir; ayrı adresler birbirini bekletmez", async () => {
+    query("delete from lisans.events");
+    const trial = (name, ip) => `select coalesce(r ->> 'code', r ->> 'ok') from public.lisans_activate(repeat('k', 40), jsonb_build_object('product', 'DestekOfis', 'version', '2.5.4', 'kind', 'trial', 'machine', md5('${name}')), '${ip}') r`;
+    // Yarış zorla kurulur: kayıt tablosuna yazma dışarıdan tutulur, 8 bağlantının isteği aynı anda beklemeye girer (sayımı yapmış, kaydı yazamamış);
+    // tutan bırakınca hepsi sürer. Ardından 8 bağlantıdan 32 istek daha: toplam 40.
+    const holder = spawn("psql", args(db, []), { cwd: root });
+    holder.stdin.write("begin; lock table lisans.events in share row exclusive mode;\n");
+    const until = Date.now() + 15_000;
+    const reach = async (sql, count, what) => {
+      while (query(sql) !== String(count)) {
+        assert.ok(Date.now() < until, what);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    };
+    await reach("select count(*) from pg_stat_activity where datname = current_database() and state = 'idle in transaction'", 1, "tablo tutulamadı");
+    const first = together(Array.from({ length: 8 }, (_, i) => trial(`es-0-${i}`, "10.21.0.1")));
+    await reach("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", 8, "8 istek aynı anda beklemeye girmedi");
+    holder.stdin.end("commit;\n");
+    const answers = await first;
+    for (let round = 1; round <= 4; round += 1) answers.push(...(await together(Array.from({ length: 8 }, (_, i) => trial(`es-${round}-${i}`, "10.21.0.1")))));
+    assert.equal(answers.length, 40, answers.join(" "));
+    const accepted = answers.filter(answer => answer === "true").length;
+    const limited = answers.filter(answer => answer === "RATE_LIMITED").length;
+    const started = query("select count(*) from lisans.events where type = 'trial.started' and ip = '10.21.0.1'");
+    assert.deepEqual([accepted, limited, started], [5, 35, "5"], `kabul ${accepted}, ret ${limited}, kayıt ${started}`);
+    const others = await together(Array.from({ length: 12 }, (_, i) => trial(`ayri-${i}`, `10.21.1.${i + 1}`)));
+    assert.ok(others.every(answer => answer === "true"), others.join(" "));
+  });
+
+  test("günün son deneme hakkında aynı bilgisayarın aynı anda gelen iki isteği de denemeyi alır, bir kez sayılır; başka adres beklemez", async () => {
+    query("delete from lisans.events");
+    const trial = (name, ip = "10.21.0.2") => `select coalesce(r ->> 'code', r -> 'claims' ->> 'kind') from public.lisans_activate(repeat('k', 40), jsonb_build_object('product', 'DestekOfis', 'version', '2.5.4', 'kind', 'trial', 'machine', md5('${name}')), '${ip}') r`;
+    for (let i = 0; i < 4; i += 1) assert.equal(query(trial(`son-${i}`)), "trial");
+    // Yarış zorla kurulur: adresin kilidi dışarıdan tutulur; iki istek de kurulum satırını boş okuyup kilitte bekler.
+    const holder = spawn("psql", args(db, []), { cwd: root });
+    holder.stdin.write("begin; select pg_advisory_xact_lock(hashtextextended('lisans.trial 10.21.0.2', 0));\n");
+    const until = Date.now() + 15_000;
+    const reach = async (sql, count, what) => {
+      while (query(sql) !== String(count)) {
+        assert.ok(Date.now() < until, what);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    };
+    await reach("select count(*) from pg_stat_activity where datname = current_database() and state = 'idle in transaction'", 1, "adresin kilidi tutulamadı");
+    const both = together([trial("son-4"), trial("son-4")]);
+    try {
+      await reach("select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'", 2, "iki istek aynı anda beklemeye girmedi");
+      assert.equal(query(`set statement_timeout = 5000; ${trial("baska-adres", "10.21.0.3")}`), "trial", "başka adresin isteği bu kilidi beklemez");
+    } finally {
+      holder.stdin.end("commit;\n"); // kırmızıda da bırakılır: bekleyen istekler test sürecini açık tutmasın
+      await both.catch(() => {});
+    }
+    assert.deepEqual(await both, ["trial", "trial"]);
+    assert.equal(query("select count(*) from lisans.events where type = 'trial.started' and ip = '10.21.0.2'"), "5", "iki istek bir deneme sayılır");
+    assert.equal(query(trial("son-5")), "RATE_LIMITED", "altıncı bilgisayar");
+  });
+
   test("parola değişirken başka oturumdan gelen istek karşılıklı beklemeye girmez", async () => {
     query("delete from lisans.events; delete from lisans.sessions");
     const login = ip => query(`select public.lisans_operator(repeat('k', 40), null, 'login', '{"password": "operator-parola-1"}', '${ip}') ->> 'token'`);
