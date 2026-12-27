@@ -8,6 +8,10 @@ operatör merkezini içerir. Programın kendisi ayrı depodadır (`ceougur/ofis-
 ```
 web/                     Vercel'e yayımlanan kök klasör
   index.html             Tanıtım sayfası (yalnızca demo; lisans satışı yok)
+  *-programi.html        Sektör sayfaları (/okul-servisi-programi …); araclar/site-sayfalari üretir, elle düzenlenmez
+  sablonlar/, rehber/    Excel şablonu ve rehber sayfaları; araclar/site-sayfalari üretir, elle düzenlenmez
+  indir/*.xlsx           Ücretsiz Excel şablonları; araclar/site-sayfalari/sablonlar.py üretir
+  robots.txt, sitemap.xml  Arama motorları (site haritasını sayfalar.py yazar)
   kvkk.html              KVKK aydınlatma metni (/kvkk)
   admin.html             Operatör merkezi (/admin), parolayla girilir
   assets/                Site ve operatör merkezi dosyaları (style.css, main.js, admin.css, admin.js, admin-kurallar.js, favicon.svg)
@@ -16,7 +20,21 @@ web/                     Vercel'e yayımlanan kök klasör
   api/_lib/              Ortak kod (imza, veritabanı çağrısı); uç değildir
   vercel.json            Temiz adresler, bölge (fra1), güvenlik başlıkları
 supabase/lisans.sql      Lisans veritabanı şeması ve fonksiyonları
+araclar/site-sayfalari/  Sektör, şablon ve rehber sayfalarının metni ve üreticisi (yayımlanmaz)
 ```
+
+### Sektör, şablon ve rehber sayfaları
+
+Metinler `araclar/site-sayfalari/icerik.py` dosyasındadır. Değişiklikten sonra o klasörde sırayla çalıştırılır:
+
+```
+python3 sablonlar.py    # web/indir/*.xlsx (xlsxwriter)
+python3 gorsel.py       # web/assets/og.png, yalnız paylaşım görseli değişince (Pillow, Inter yazı tipi)
+python3 sayfalar.py     # sayfalar ve sitemap.xml (openpyxl)
+```
+
+İçerik değişince `sayfalar.py` içindeki `TARIH` güncellenir. Kurallar: fiyat yazılmaz; ürün cümlesi kılavuza dayanır; `/admin`
+robots.txt'ye yazılmaz (yazılırsa arama motoru `vercel.json`'daki noindex başlığını okuyamaz). Denetim: `test/site-sayfalari.test.mjs`.
 
 ## Yayın
 
