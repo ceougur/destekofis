@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { inflateRawSync } from "node:zlib";
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "web");
 const SITE = "https://destekofis.net/";
@@ -79,5 +80,25 @@ describe("site sayfaları", () => {
     const dosyalar = readdirSync(path.join(WEB, "indir")).filter(ad => ad.endsWith(".xlsx"));
     assert.equal(dosyalar.length, 6);
     for (const ad of dosyalar) assert.equal(readFileSync(path.join(WEB, "indir", ad)).subarray(0, 2).toString(), "PK");
+  });
+
+  // Çalışma sayfaları programa doğrudan yüklenirse tedarikçi bakiyesi ters döner, peşinat taksitlere bölünür. Bu dört dosya
+  // "Programa Aktar" sayfasıyla yüklenir; sayfa metni de o sayfayı söyler.
+  it("para taşıyan şablonlarda Programa Aktar sayfası var ve metin onu gösteriyor", () => {
+    const calismaKitabi = ad => {
+      const b = readFileSync(path.join(WEB, "indir", ad));
+      for (let i = b.indexOf("PK\x01\x02", 0, "latin1"); i >= 0; i = b.indexOf("PK\x01\x02", i + 4, "latin1")) {
+        const [boy, adBoyu, yer] = [b.readUInt32LE(i + 20), b.readUInt16LE(i + 28), b.readUInt32LE(i + 42)];
+        if (b.toString("utf8", i + 46, i + 46 + adBoyu) !== "xl/workbook.xml") continue;
+        const bas = yer + 30 + b.readUInt16LE(yer + 26) + b.readUInt16LE(yer + 28);
+        const veri = b.subarray(bas, bas + boy);
+        return (b.readUInt16LE(i + 10) ? inflateRawSync(veri) : veri).toString("utf8");
+      }
+      return "";
+    };
+    for (const ad of ["cari-takip", "taksit-takip", "okul-servisi-ucret-takip", "kira-takip"]) {
+      assert.match(calismaKitabi(`${ad}-sablonu.xlsx`), /name="Programa Aktar"/, ad);
+      assert.match(oku(`sablonlar/${ad}.html`), /<b>Programa Aktar<\/b> sayfasını seçin/, ad);
+    }
   });
 });

@@ -114,6 +114,17 @@ class Dosya:
                 self.wb.define_name(isim, f"='{ad}'!$B${i + 1}")
         return ws
 
+    def aktar(self, kolonlar, satirlar, adet):
+        """Programa yüklenecek sayfa. kolonlar: (başlık, genişlik, tür, formül); {r} satır numarasıdır, satirlar beklenen değerlerdir.
+
+        Çalışma sayfaları doğrudan yüklenirse tutarlar değişir: program tedarikçide artı bakiyeyi sizin borcunuz sayar, peşinatı
+        ayırmadan toplam tutarı taksit sayısına böler. Bu sayfa rakamları programın okuduğu düzende verir.
+        """
+        ws = self.tablo("Programa Aktar", [(b, g, t, 1, None) for b, g, t, _ in kolonlar], adet)
+        for i in range(adet):
+            for c, (_, _, t, f) in enumerate(kolonlar):
+                self.formul(ws, i + 1, c, f.replace("{r}", str(i + 2)), satirlar[i][c] if i < len(satirlar) else None, t)
+
     def bitir(self, yazi):
         ws = self.wb.add_worksheet("Nasıl Kullanılır")
         ws.hide_gridlines(2)
@@ -270,6 +281,12 @@ def cari():
         ("90 günden fazla gecikmiş", f"=SUM(Yaşlandırma!$G$2:$G${N+1})", ytop[5], "para", None, "Açılış bakiyesi de bu sütuna girer; çünkü vadesi yazılmamıştır."),
         ("Cariler sayfasında olmayan ad", f'=SUMPRODUCT((Hareketler!$B$2:$B${H+1}<>"")*(COUNTIF(Cariler!$B$2:$B${N+1},Hareketler!$B$2:$B${H+1})=0))', 0, "adet", None, "0 olmalı. Değilse Hareketler sayfasında adı farklı yazılmış satır var."),
     ])
+    C = "Cariler!"
+    al_ = lambda k: f'=IF({C}${k}{{r}}="","",{C}${k}{{r}})'
+    d.aktar([
+        ("Cari No", 11, "metin", al_("A")), ("Cari Adı", 28, "", al_("B")), ("Tür", 12, "", al_("C")), ("Telefon", 17, "metin", al_("D")),
+        ("Bakiye", 15, "para", f'=IF({C}$B{{r}}="","",IF({C}$C{{r}}="Tedarikçi",-{C}$E{{r}},{C}$E{{r}}))'), ("Not", 30, "", al_("J")),
+    ], [[c[0], c[1], c[2], c[3], -bak[c[1]] if c[2] == "Tedarikçi" else bak[c[1]], c[5]] for c in cariler], N)
     d.bitir([
         "Cariler sayfasına müşteri ve tedarikçilerinizi yazın. Önceden gelen borç varsa Açılış Bakiyesi'ne girin: size borçluysa artı, siz borçluysanız eksi.",
         "Her satış, tahsilat, alış ve ödemeyi Hareketler sayfasına tarih sırasıyla yazın. Cari adını ve işlemi listeden seçin; Borç ve Alacak kendiliğinden dolar.",
@@ -278,7 +295,7 @@ def cari():
         "Yaşlandırma sayfası alacağın ne kadar geciktiğini gösterir. Vade yazılmayan satışta işlem tarihi vade sayılır.",
         SIL,
         "Şablon 300 cari ve 1.000 hareket içindir. Daha fazlasını yazarsanız formüller görmez; o noktada dosyayı yıl yıl ayırın ya da bir programa geçin.",
-        "DestekOfis'te denemek için: Cari ekranında Excel / Sheets'ten Yükle deyip bu dosyanın Cariler sayfasını seçin. Bakiye sütunu açılış bakiyesi olarak gelir.",
+        "Destek Ofis'e geçerken: Cari ekranında Excel / Sheets'ten Yükle deyip bu dosyanın Programa Aktar sayfasını seçin. Güncel bakiye açılış bakiyesi olur. O sayfada tedarikçiye borcunuz artı yazılır; program tedarikçide böyle okur.",
     ])
 
 
@@ -371,6 +388,13 @@ def taksit():
         ("Geciken kişi", f'=COUNTIF({K}$J$2:$J${N+1},">0")', sum(v[3] > 0 for v in sonuc), "adet", None, "En az bir taksiti geciken kart sayısı."),
         ("Bu ay vadesi gelen", "='Aylık Beklenen'!$C$2", ayv[0], "para", None, "Bu ayın taksitleri; ödenmiş olanlar da içindedir."),
     ])
+    al_ = lambda k: f'=IF({K}${k}{{r}}="","",{K}${k}{{r}})'
+    d.aktar([
+        ("Müşteri", 26, "", al_("A")), ("Telefon", 17, "metin", al_("B")),
+        ("Toplam Tutar", 15, "para", f'=IF({K}$A{{r}}="","",ROUND(N({K}$C{{r}})-N({K}$D{{r}}),2))'),
+        ("Taksit Sayısı", 10, "adet", al_("E")), ("İlk Vade", 13, "tarih", al_("F")),
+        ("Ödenen", 15, "para", f'=IF({K}$A{{r}}="","",ROUND({K}$H{{r}}-N({K}$D{{r}}),2))'), ("Not", 28, "", al_("M")),
+    ], [[x[0], x[1], yuvarla(x[2] - say(x[3])), x[4], x[5], yuvarla(v[1] - say(x[3])), x[6]] for x, v in zip(kart, sonuc)], N)
     d.bitir([
         "Taksit Kartları sayfasında her satış için bir satır doldurun: toplam tutar, varsa peşinat, taksit sayısı (en çok 36) ve ilk vade. Taksit tutarı kendiliğinden bölünür.",
         "Para geldikçe Tahsilatlar sayfasına yazın ve müşteriyi listeden seçin. Tahsilat en eski taksitten başlayarak düşer.",
@@ -379,7 +403,7 @@ def taksit():
         "Aynı kişiye ikinci plan açarsanız adını ayırın, örneğin Ayşe Demir (2). Tahsilatlar ada göre toplanır.",
         "Bölünme kuruşlu çıkarsa birkaç kuruşluk fark son taksitte kapanır.",
         SIL,
-        "DestekOfis'te denemek için: Taksitler ekranında Excel / Sheets'ten Yükle deyip bu dosyanın Taksit Kartları sayfasını seçin.",
+        "Destek Ofis'e geçerken: Taksitler ekranında Excel / Sheets'ten Yükle deyip bu dosyanın Programa Aktar sayfasını seçin. Peşinat o sayfada düşülmüştür; vadeler, ödenen ve kalan aynı gelir.",
     ])
 
 
@@ -412,12 +436,12 @@ def servis():
             il = EGITIM.index(o[8]) + 1 if o[8] else 1
             sn = EGITIM.index(o[9]) + 1 if o[9] else 10
             ge = o[7] * max(0, min(gecen, sn) - il + 1)
-            v = [od, ge, max(0, ge - od), "Gecikmiş" if ge > od else "Tamam"]
+            v = [od, ge, max(0, ge - od), "Gecikmiş" if ge > od else "Gecikme Yok"]
             so.append((o[6], o[7], v))
         d.formul(ws, i + 1, 20, f'=IF($A{r}="","",SUM(K{r}:T{r}))', v[0], "para")
         d.formul(ws, i + 1, 21, f'=IF($A{r}="","",N(H{r})*MAX(0,MIN(GECENAY,IF(J{r}="",10,MATCH(J{r},$K$1:$T$1,0)))-IF(I{r}="",1,MATCH(I{r},$K$1:$T$1,0))+1))', v[1], "para")
         d.formul(ws, i + 1, 22, f'=IF($A{r}="","",MAX(0,V{r}-U{r}))', v[2], "para")
-        d.formul(ws, i + 1, 23, f'=IF($A{r}="","",IF(W{r}>0,"Gecikmiş","Tamam"))', v[3], "")
+        d.formul(ws, i + 1, 23, f'=IF($A{r}="","",IF(W{r}>0,"Gecikmiş","Gecikme Yok"))', v[3], "")
     ws.conditional_format(1, 22, N, 23, {"type": "formula", "criteria": "=N($W2)>0", "format": d.wb.add_format({"font_color": "#9C2B12", "bold": True})})
 
     ws = d.tablo("Araçlar", [("Servis Plaka", 14, "", 0, None), ("Şoför", 20, "", 0, None), ("Şoför Telefon", 17, "metin", 0, None), ("Öğrenci Sayısı", 11, "adet", 1, None), ("Aylık Toplam", 15, "para", 1, None), ("Toplanan", 15, "para", 1, None), ("Geciken", 15, "para", 1, None), ("Muayene Bitiş Tarihi", 14, "tarih", 0, None), ("Sigorta Bitiş Tarihi", 14, "tarih", 0, None), ("En Yakın Bitişe Kalan Gün", 15, "adet", 1, None), ("Not", 26, "", 0, None)], P)
@@ -445,6 +469,20 @@ def servis():
         ("Geciken öğrenci", f'=COUNTIF(Öğrenciler!$W$2:$W${N+1},">0")', sum(s[2][2] > 0 for s in so), "adet", None, "Velisi aranacak öğrenci sayısı."),
         ("Plakası Araçlar sayfasında olmayan öğrenci", f'=SUMPRODUCT((Öğrenciler!$A$2:$A${N+1}<>"")*(COUNTIF(Araçlar!$A$2:$A${P+1},Öğrenciler!$G$2:$G${N+1})=0))', 0, "adet", None, "0 olmalı. Değilse bir öğrencinin plakası boş ya da farklı yazılmış."),
     ])
+    O = "Öğrenciler!"
+    al_ = lambda k: f'=IF({O}${k}{{r}}="","",{O}${k}{{r}})'
+    ilk, sonu = f'IF({O}$I{{r}}="",1,MATCH({O}$I{{r}},{O}$K$1:$T$1,0))', f'IF({O}$J{{r}}="",10,MATCH({O}$J{{r}},{O}$K$1:$T$1,0))'
+    bek = []
+    for o, s in zip(ogr, so):
+        il, sn = EGITIM.index(o[8]) + 1 if o[8] else 1, EGITIM.index(o[9]) + 1 if o[9] else 10
+        bek.append([o[0], o[2], o[6], o[5], o[7] * (sn - il + 1), sn - il + 1, ay_ekle(D(2026, 9, 5), il - 1), s[2][0], f"Veli: {o[1]}, {o[3]} {o[4]}"])
+    d.aktar([
+        ("Öğrenci", 22, "", al_("A")), ("Veli Telefon", 17, "metin", al_("C")), ("Plaka", 13, "", al_("G")), ("Güzergâh", 14, "", al_("F")),
+        ("Toplam Tutar", 15, "para", f'=IF({O}$A{{r}}="","",N({O}$H{{r}})*F{{r}})'),
+        ("Taksit Sayısı", 10, "adet", f'=IF({O}$A{{r}}="","",MAX(0,{sonu}-{ilk}+1))'),
+        ("İlk Vade", 13, "tarih", f'=IF({O}$A{{r}}="","",EDATE(DATE(YIL,9,ODEMEGUNU),{ilk}-1))'), ("Ödenen", 15, "para", al_("U")),
+        ("Not", 46, "", f'=IF({O}$A{{r}}="","","Veli: "&{O}$B{{r}}&", "&{O}$D{{r}}&" "&{O}$E{{r}})'),
+    ], bek, N)
     d.bitir([
         "Önce Araçlar sayfasına plakaları yazın, sonra Öğrenciler sayfasında her öğrencinin plakasını listeden seçin.",
         "Özet sayfasında eğitim yılını ve ücretin son ödeme gününü yazın. Örnek 2026-2027 ve ayın 5'idir.",
@@ -452,7 +490,7 @@ def servis():
         "Yıl içinde başlayan öğrencide İlk Ay'ı, ayrılan öğrencide Son Ay'ı seçin. Boş bırakılırsa Eylül'den Haziran'a bütün aylar sayılır.",
         "Araçlar sayfası her plakanın öğrenci sayısını, aylık toplamını ve gecikenini verir; muayene ya da sigortaya 30 gün kalınca sayı kırmızı olur.",
         SIL,
-        "DestekOfis'te denemek için: Öğrenciler ve Araçlar sayfalarını tablo olarak yükleyin. Veliden alınan parayı izlemek için aynı listeyi Cari ekranında Excel / Sheets'ten Yükle ile cari olarak da açabilirsiniz.",
+        "Destek Ofis'e geçerken: Taksitler ekranında Excel / Sheets'ten Yükle deyip bu dosyanın Programa Aktar sayfasını seçin. Her öğrencinin hesabı ve aylık planı birlikte açılır; plakaya ve güzergâha göre gruplanır, ödenen aylar düşülür.",
     ])
 
 
@@ -512,6 +550,13 @@ def kira():
         ("Geciken kiracı", f'=COUNTIF(Kiralar!$X$2:$X${N+1},">0")', sum(s[2][2] > 0 for s in so), "adet", None, ""),
         ("60 gün içinde biten sözleşme", f'=COUNTIFS(Kiralar!$Y$2:$Y${N+1},">=0",Kiralar!$Y$2:$Y${N+1},"<=60")', sum(0 <= s[2][3] <= 60 for s in so), "adet", None, "Kiracı ve mülk sahibiyle görüşülecek."),
     ])
+    K = "Kiralar!"
+    al_ = lambda k: f'=IF({K}${k}{{r}}="","",{K}${k}{{r}})'
+    d.aktar([
+        ("Kiracı", 22, "", al_("B")), ("Telefon", 17, "metin", al_("C")), ("Bakiye", 14, "para", al_("X")), ("Taşınmaz", 24, "", al_("A")),
+        ("Mülk Sahibi", 20, "", al_("D")), ("Kira Bedeli", 14, "para", al_("E")), ("Ödeme Günü", 9, "adet", al_("F")),
+        ("Sözleşme Başlangıç Tarihi", 14, "tarih", al_("G")), ("Sözleşme Bitiş Tarihi", 14, "tarih", al_("H")), ("Not", 26, "", al_("Z")),
+    ], [[k[1], k[2], s[2][2], k[0], k[3], k[4], k[5], k[6], k[7], None] for k, s in zip(kr, so)], N)
     d.bitir([
         "Kiralar sayfasında her taşınmaz için bir satır doldurun. Ödeme Günü'ne 1 ile 28 arasında bir sayı yazın.",
         "Kira geldikçe o ayın hücresine aldığınız tutarı yazın. Eksik geldiyse gelen kadarını yazın, kalan Geciken sütununda görünür.",
@@ -519,7 +564,7 @@ def kira():
         "Yıl içinde kira bedeli değişirse yeni bedelle ikinci bir satır açın: eski satırın bitiş tarihini, yeni satırın başlangıç tarihini değişikliğin gününe göre yazın.",
         "Mülk Sahipleri sayfasına adları yazın; kaç taşınmazı olduğu, toplanan ve geciken kira kendiliğinden gelir.",
         SIL,
-        "DestekOfis'te denemek için: dosyayı açılış ekranından yükleyin. Kiracıları cari olarak açmak için Cari ekranında Excel / Sheets'ten Yükle deyip Kiralar sayfasını seçin.",
+        "Destek Ofis'e geçerken: Cari ekranında Excel / Sheets'ten Yükle deyip bu dosyanın Programa Aktar sayfasını seçin. Her kiracıya hesap açılır, bugüne kadar geciken kirası açılış bakiyesi olur.",
     ])
 
 
