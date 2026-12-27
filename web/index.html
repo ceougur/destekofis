@@ -68,38 +68,61 @@
           <li><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg> Verileriniz ofisinizde kalır</li>
         </ul>
 
-        <!-- ÜRÜN GÖRSELİ (HTML ile çizilmiş temsili ekran) -->
-        <div class="mock" role="img" aria-label="Destek Ofis ana ekranının temsili görünümü: tablo sekmeleri, özet kartları ve seçili satırı vurgulanmış kayıt tablosu">
-          <div class="mock-bar">
-            <span></span><span></span><span></span>
-            <div class="mock-url">http://ofis-server:5123</div>
-          </div>
-          <div class="mock-body">
-            <div class="mock-top">
-              <div class="mock-search">
-                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-                Müşteri, numara veya telefon ara…
+        <!-- ÜRÜN GÖRSELİ (HTML ile çizilmiş temsili ekran; 2.5.6'nın ana ekranı, isim ve rakamlar uydurma) -->
+        <div class="mock" role="img" aria-label="Destek Ofis ana ekranının temsili görünümü: solda modüller, üstte kasa, banka, alacak ve borç gibi renkli özet kutuları, ortada sipariş tablosu, sağda seçili kaydın kart özeti">
+          <svg class="pm-defs" aria-hidden="true"><symbol id="pm-gorev" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.2 12.2 2.7 2.7 5-5.5"/></symbol><symbol id="pm-cari" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.3"/><path d="M3.2 19c.5-3.4 2.9-5 5.8-5s5.3 1.6 5.8 5"/><path d="M15.6 5.5a3.2 3.2 0 0 1 0 6M17.4 14.3c2 .7 3.1 2.3 3.4 4.7"/></symbol><symbol id="pm-kasa" viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="12" rx="2.2"/><circle cx="12" cy="12.5" r="2.7"/><path d="M6.5 10v.01M17.5 15v.01"/></symbol><symbol id="pm-stok" viewBox="0 0 24 24"><path d="M12 3.6 20 8v8.4l-8 4.4-8-4.4V8Z"/><path d="M4.2 8.1 12 12.4l7.8-4.3M12 12.4v8.2"/></symbol><symbol id="pm-fatura" viewBox="0 0 24 24"><path d="M6 3.8h12v16.6l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3Z"/><path d="M9 8h6M9 11.5h6M9 15h3.5"/></symbol><symbol id="pm-cek" viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="11.5" rx="2"/><path d="M6.2 10.3h6.6M6.2 14.3h3.6"/><path d="m13 14.9 1.5-2.5 1.5 1.7 1.9-1.9"/></symbol><symbol id="pm-taksit" viewBox="0 0 24 24"><rect x="3.8" y="5.2" width="16.4" height="15" rx="2.4"/><path d="M3.8 10h16.4M8.2 3.4v3.4M15.8 3.4v3.4"/><path d="M8 13.7h.01M12 13.7h.01M16 13.7h.01M8 16.9h.01M12 16.9h.01"/></symbol><symbol id="pm-banka" viewBox="0 0 24 24"><path d="M4 9.3 12 4.5l8 4.8v1.3H4Z"/><path d="M6.3 10.6V17M10.1 10.6V17M13.9 10.6V17M17.7 10.6V17M4 19.6h16"/></symbol><symbol id="pm-rapor" viewBox="0 0 24 24"><path d="M4 4.5v15h16"/><path d="M8.4 16v-4.5M12.4 16V8M16.4 16v-6.3"/></symbol><symbol id="pm-gir" viewBox="0 0 24 24"><path d="M12 5v13M6.5 12.7 12 18.2l5.5-5.5"/></symbol><symbol id="pm-cik" viewBox="0 0 24 24"><path d="M12 19V6M6.5 11.3 12 5.8l5.5 5.5"/></symbol><symbol id="pm-ara" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.2"/><path d="m15.7 15.7 4.3 4.3"/></symbol><symbol id="pm-zil" viewBox="0 0 24 24"><path d="M6.2 10.5a5.8 5.8 0 0 1 11.6 0c0 5 2 6.2 2 6.2H4.2s2-1.2 2-6.2"/><path d="M10 19.6a2.2 2.2 0 0 0 4 0"/></symbol><symbol id="pm-arti" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol><symbol id="pm-asagi" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol><symbol id="pm-tablo" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9.8h17M9 9.8V19M3.5 14.4h17"/></symbol><symbol id="pm-bina" viewBox="0 0 24 24"><path d="M5 20V5.5L13 4v16M13 9h6v11M3.5 20h17M8 8.5h2M8 12h2M8 15.5h2M16 12.5h.01M16 16h.01"/></symbol></svg>
+          <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url">http://ofis-server:5123</div></div>
+          <div class="pm">
+            <div class="pm-nav">
+              <div class="pm-logo"><b>Destek</b><i>Ofis</i></div>
+              <div><span class="pm-i pm-gorev"><svg><use href="#pm-gorev"/></svg></span>Görevler</div>
+              <div><span class="pm-i pm-cari"><svg><use href="#pm-cari"/></svg></span>Cari</div>
+              <div><span class="pm-i pm-kasa"><svg><use href="#pm-kasa"/></svg></span>Kasa</div>
+              <div><span class="pm-i pm-stok"><svg><use href="#pm-stok"/></svg><em>3</em></span>Stok</div>
+              <div><span class="pm-i pm-fatura"><svg><use href="#pm-fatura"/></svg><em>7</em></span>Fatura</div>
+              <div><span class="pm-i pm-cek"><svg><use href="#pm-cek"/></svg></span>Çek / Senet</div>
+              <div><span class="pm-i pm-taksit"><svg><use href="#pm-taksit"/></svg><em>3</em></span>Taksitler</div>
+              <div><span class="pm-i pm-banka"><svg><use href="#pm-banka"/></svg></span>Banka</div>
+              <div><span class="pm-i pm-rapor"><svg><use href="#pm-rapor"/></svg></span>Raporlar</div>
+            </div>
+            <div class="pm-top">
+              <div class="pm-sirket"><svg><use href="#pm-bina"/></svg>001 · Şirket 1<svg><use href="#pm-asagi"/></svg></div>
+              <div class="pm-ara"><svg><use href="#pm-ara"/></svg>Sayfa, işlem, rapor ara…</div>
+              <div class="pm-btn"><svg><use href="#pm-rapor"/></svg>Rapor Al</div>
+              <div class="pm-btn pm-yeni"><svg><use href="#pm-arti"/></svg>Yeni</div>
+              <div class="pm-btn pm-zil"><svg><use href="#pm-zil"/></svg></div>
+            </div>
+            <div class="pm-kutular">
+              <div class="pm-kasa"><b>Nakit Kasa</b><strong>₺295.950</strong><small>Bugün giren 12.500</small><small>Bugün çıkan 3.400</small><svg><use href="#pm-kasa"/></svg></div>
+              <div class="pm-banka"><b>Gerçek Banka</b><strong>₺449.450</strong><small>Bugün giren 28.000</small><small>2 banka hesabı</small><svg><use href="#pm-banka"/></svg></div>
+              <div class="pm-cari"><b>Toplam Alacak</b><strong>₺563.240</strong><small>Cari 455.240</small><small>Çek 108.000</small><svg><use href="#pm-gir"/></svg></div>
+              <div class="pm-borc"><b>Toplam Borç</b><strong>₺173.110</strong><small>Cari 120.110</small><small>Çek 53.000</small><svg><use href="#pm-cik"/></svg></div>
+              <div class="pm-fatura"><b>Fatura</b><strong>₺292.800</strong><small>Açık satış faturası</small><small>129.000 gecikmiş</small><svg><use href="#pm-fatura"/></svg></div>
+              <div class="pm-cek"><b>Çek / Senet</b><strong>5 Adet</strong><small>Eldeki 3</small><small>Verilen 2</small><svg><use href="#pm-cek"/></svg></div>
+              <div class="pm-taksit"><b>Taksitler</b><strong>₺24.000</strong><small>3 taksit gecikmiş</small><small>Bugün 1 taksit</small><svg><use href="#pm-taksit"/></svg></div>
+              <div class="pm-stok"><b>Kritik Stok</b><strong>3 ürün</strong><small>6 üründen 3'ü</small><small>alt sınırın altında</small><svg><use href="#pm-stok"/></svg></div>
+            </div>
+            <div class="pm-ana">
+              <div class="pm-tablo">
+                <div class="pm-sekme"><span class="pm-sayfa"><svg><use href="#pm-tablo"/></svg>siparis-takip<svg><use href="#pm-asagi"/></svg></span><b>Siparişler <i>44</i></b><span>Teklifler <i>17</i></span><span>Servis <i>9</i></span><em><svg><use href="#pm-arti"/></svg>Yeni Kayıt</em></div>
+                <div class="pm-tr pm-th"><span>Dosya No</span><span>Müşteri</span><span>Ürün</span><span>Toplam</span><span>Ödenen</span><span>Kalan</span><span>Durum</span></div>
+                <div class="pm-tr pm-sec"><span>2026/118</span><span>Ayşe Demir</span><span>Merdiven</span><span>68.500</span><span class="pm-od pm-o25">17.000</span><span>51.500</span><span><i class="pm-d pm-d-t">Montajda</i></span></div>
+                <div class="pm-tr"><span>2026/119</span><span>Mehmet Kaya</span><span>Çocuk Odası</span><span>18.500</span><span class="pm-od pm-o75">14.000</span><span>4.500</span><span><i class="pm-d pm-d-m">Üretimde</i></span></div>
+                <div class="pm-tr"><span>2026/120</span><span>Zeynep Arslan</span><span>Kapı Takımı</span><span>41.000</span><span class="pm-od pm-o100">41.000</span><span>0</span><span><i class="pm-d pm-d-y">Teslim Edildi</i></span></div>
+                <div class="pm-tr"><span>2026/121</span><span>Emre Şahin</span><span>Vestiyer</span><span>18.500</span><span class="pm-od pm-o25">4.500</span><span>14.000</span><span><i class="pm-d pm-d-c">Ölçü Alındı</i></span></div>
+                <div class="pm-tr"><span>2026/122</span><span>Fatma Yıldız</span><span>Kitaplık</span><span>128.000</span><span class="pm-od pm-o100">128.000</span><span>0</span><span><i class="pm-d pm-d-y">Teslim Edildi</i></span></div>
+                <div class="pm-tr"><span>2026/123</span><span>Burak Çelik</span><span>Mutfak Dolabı</span><span>24.000</span><span class="pm-od pm-o75">18.000</span><span>6.000</span><span><i class="pm-d pm-d-t">Montajda</i></span></div>
+                <div class="pm-tr"><span>2026/124</span><span>Elif Aydın</span><span>Ofis Masası</span><span>128.000</span><span class="pm-od pm-o50">64.000</span><span>64.000</span><span><i class="pm-d pm-d-m">Üretimde</i></span></div>
+                <div class="pm-tr"><span>2026/125</span><span>Hakan Koç</span><span>Gardırop</span><span>41.000</span><span class="pm-od pm-o25">10.000</span><span>31.000</span><span><i class="pm-d pm-d-c">Ölçü Alındı</i></span></div>
+                <div class="pm-alt">1–8 / 44 kayıt</div>
               </div>
-              <div class="mock-user">UÇ</div>
-            </div>
-            <div class="mock-tabs">
-              <span class="on">Muhasebe <b>412</b></span>
-              <span>Emlak <b>286</b></span>
-              <span>Sigorta <b>331</b></span>
-              <span>Satış <b>219</b></span>
-            </div>
-            <div class="mock-stats">
-              <div><small>Toplam kayıt</small><strong>412</strong><em class="up">+36 bu hafta</em></div>
-              <div><small>Bu ay tahsilat</small><strong>₺ 482.150</strong><em class="up">+%12</em></div>
-              <div class="hide-sm"><small>Açık görev</small><strong>27</strong><em>9'u bugün</em></div>
-              <div class="hide-sm"><small>Ödeme sözü</small><strong>14</strong><em class="warn">3'ü gecikmede</em></div>
-            </div>
-            <div class="mock-table">
-              <div class="tr th"><span>Fatura</span><span>Müşteri</span><span class="hide-sm">Vade</span><span>Tutar</span><span>Durum</span></div>
-              <div class="tr"><span>2026/1042</span><span>Aydın Yapı Ltd.</span><span class="hide-sm">02.09.2026</span><span>₺ 18.400</span><span><i class="pill ok">Ödendi</i></span></div>
-              <div class="tr sel"><span>2026/1043</span><span>Kaya Emlak</span><span class="hide-sm">15.10.2026</span><span>₺ 32.000</span><span><i class="pill info">Devam ediyor</i></span></div>
-              <div class="tr"><span>2026/1044</span><span>Demir Sigorta</span><span class="hide-sm">30.09.2026</span><span>₺ 7.950</span><span><i class="pill warn">Söz verildi</i></span></div>
-              <div class="tr"><span>2026/1045</span><span>Yıldız Market</span><span class="hide-sm">20.10.2026</span><span>₺ 12.300</span><span><i class="pill info">Devam ediyor</i></span></div>
+              <div class="pm-kart">
+                <div class="pm-ks"><b>Kart Özeti</b><span>Bugün 3</span><span>Görevler 2</span></div>
+                <div class="pm-kb"><div><strong>Ayşe Demir</strong><small>2026/118 · Siparişler</small></div><i class="pm-d pm-d-t">Montajda</i></div>
+                <div class="pm-kd"><span class="pm-wa">WhatsApp</span><span>Not</span><span>Telefon</span><span>Görev</span><span>Belge</span><span>Düzenle</span></div>
+                <div class="pm-kp"><div><small>Toplam</small><b>68.500</b></div><div><small>Ödenen</small><b>17.000</b></div><div><small>Kalan</small><b>51.500</b></div><u></u></div>
+                <div class="pm-ka"><div><small>Ürün</small><b>Merdiven</b></div><div><small>İlçe</small><b>Üsküdar</b></div><div><small>Sorumlu</small><b>Yusuf</b></div><div><small>Belgeler</small><b>3 dosya</b></div></div>
+              </div>
             </div>
           </div>
         </div>
