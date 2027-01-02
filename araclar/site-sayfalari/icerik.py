@@ -1,6 +1,6 @@
 """Sektör sayfaları, şablon sayfaları ve rehber yazılarının metinleri (sayfalar.py okur).
 
-Ürün cümleleri kullanım kılavuzu 2.5.6'ya ve sitenin kendi metnine dayanır. Fiyat yazılmaz.
+Ürün cümleleri kullanım kılavuzu 2.5.7'ye ve sitenin kendi metnine dayanır. Fiyat yazılmaz.
 Örnek kişi, firma ve tutarlar uydurmadır.
 """
 
@@ -23,7 +23,7 @@ SEKTOR = {
             ("Yıllık ücreti aylara bölün", "<b>Taksitler → + Toplu Taksitlendir</b> ile bütün öğrencilere tek seferde ödeme planı açın. Kartlar plaka, onun altında güzergâh diye gruplanır."),
             ("Araç araç bakın", "Cari listesinde <b>Grup Özeti</b> her grubun öğrenci sayısını, bakiyesini, geciken borcunu ve seçtiğiniz dönemdeki tahsilatını yan yana verir."),
             ("Bugün kim ödedi?", "Tahsilat dönemini <b>Bugün</b> yapıp <b>Bu Dönemde Ödeme Yapanlar</b>'ı işaretleyin. Akşam kasayı sayarken liste hazırdır."),
-            ("Geciken veliye yazın", "Listeyi <b>Borçlular</b>'a süzün, WhatsApp'tan ekstre ya da hatırlatma gönderin. Kendi WhatsApp'ınızla sırayla da gönderebilirsiniz."),
+            ("Geciken veliye yazın", "Listeyi <b>Borçlular</b>'a süzün, <a href=\"/whatsapp-toplu-ekstre-gonderme\">WhatsApp'tan ekstre ya da hatırlatma</a> gönderin. Kendi WhatsApp'ınızla sırayla da gönderebilirsiniz."),
             ("Muayene ve sigortayı kaçırmayın", "Araç tablonuzda bitiş tarihi sütunu varsa, güne 7 gün kala ekranın sağ altında hatırlatılır."),
         ],
         "ek_baslik": "Yoldayken de ofis yanınızda",
@@ -114,7 +114,7 @@ SEKTOR = {
             ("Primi taksitlendirin", "Müşterinin cari kartında <b>+ Taksit Planı</b> ile primi vadelere bölün. Borç ikinci kez yazılmaz, yalnız günlere ayrılır."),
             ("Kartla tahsilatın kesintisini bilin", "POS'la aldığınız primde komisyon, hesaba geçecek tutar ve gün tahsilat anında altta yazar."),
             ("Poliçeyi kayda ekleyin", "Poliçe PDF'i, ruhsat fotoğrafı ve hasar evrakı kaydın altında durur; müşteri aradığında aramadan açarsınız."),
-            ("Hatırlatmayı gönderin", "Borcu olan müşterileri süzüp WhatsApp'tan ödeme hatırlatması ya da ekstre gönderin."),
+            ("Hatırlatmayı gönderin", "Borcu olan müşterileri süzüp <a href=\"/whatsapp-toplu-ekstre-gonderme\">WhatsApp'tan ödeme hatırlatması ya da ekstre</a> gönderin."),
         ],
         "ek_baslik": "Yenileme listesini bir ay önceden isterseniz",
         "ek": "Programın uyarısı son 7 güne bakar. Bir ay önceden arama yapan acenteler için ücretsiz poliçe şablonunda ayrıca 30 günlük yenileme listesi vardır; gün sayısını siz değiştirirsiniz.",
@@ -258,6 +258,52 @@ SABLON = {
 }
 
 # Rehber gövdeleri: ("h", başlık), ("p", metin), ("f", formül, açıklama), ("l", [maddeler]), ("s", [sıralı adımlar]), ("t", (başlıklar, satırlar)), ("k", kutu)
+OZELLIK = {
+    "whatsapp-toplu-ekstre-gonderme": {
+        "tarih": "2027-01-02",
+        "kisa": "WhatsApp'tan toplu ekstre",
+        "baslik": "WhatsApp'tan Toplu Cari Ekstre Gönderme Programı",
+        "h1": "WhatsApp'tan toplu cari ekstre gönderme",
+        "aciklama": "Carileri seçin, dönemi belirleyin; her müşteriye kendi ekstresi PDF olarak WhatsApp'tan gitsin. Kim aldı, kim okudu görün. 30 gün ücretsiz deneyin.",
+        "giris": "Ay sonunda ekstreleri tek tek hazırlayıp göndermeyin. Destek Ofis'te carileri bir kez seçersiniz; program her birinin hesap ekstresini PDF yapar, iletiye ekleyip işletmenizin WhatsApp numarasından gönderir.",
+        "adimlar_baslik": "Ekstreler dört adımda gider",
+        "adimlar": [
+            ("Carileri seçin", "Cari Listesi'nde göndereceğiniz kişileri işaretleyin ya da listeyi <b>Borçlular</b>'a süzün. Sonra <b>WhatsApp Ekstre</b> deyin."),
+            ("Dönemi belirleyin", "<b>Otomatik Gönder</b>'de Ekstre Dönemi'ni seçin: Bu Ay, Geçen Ay, Son 3 Ay ya da Tüm Hareketler."),
+            ("Listeyi kontrol edin", "Göndermeden önce kaç kişiye gideceğini görürsünüz. Telefonu eksik olan ya da mesaj istemeyen cari, nedeniyle birlikte elenir."),
+            ("Gönderin ve izleyin", "<b>Gönder</b>'e basın; ekstreler sırayla gider. Her kişinin durumu <b>Gönderimler</b>'de yazar: Gönderildi, Teslim Edildi, Okundu ya da Başarısız."),
+        ],
+        "isler_baslik": "Gönderirken sizin yerinize bakar",
+        "isler": [
+            ("PDF iletinin ekinde gider", "Müşteriniz dosyayı aynı sohbette açar. Ekstrede yalnız onun hareketleri ve dönem sonu bakiyesi vardır."),
+            ("Aynı ekstre iki kez gitmez", "Aynı dönemin ekstresi aynı kişiye ikinci kez gönderilmez. Listeyi yanlışlıkla yeniden gönderseniz de alanlar elenir."),
+            ("Ödeme hatırlatması da gider", "Vadesini, tutarını ve güncel bakiyesini yazan kısa bir hatırlatma iletisini de aynı yolla toplu gönderirsiniz."),
+            ("İstemeyene yazılmaz", "Cari kartında <b>WhatsApp Mesajı İstemiyor</b> işaretliyse o kişiye ekstre ve hatırlatma gitmez."),
+            ("KVKK metni hazır gelir", "Program aydınlatma metnini firmanızın adıyla hazırlar. Otomatik gönderim, metni okuduğunuzu onaylamadan başlamaz."),
+            ("Yetki sizde", "Otomatik gönderim yetkisini yönetici verir. Her şirketiniz kendi WhatsApp bağlantısını kurar."),
+        ],
+        "yol_baslik": "İki yolla gönderebilirsiniz",
+        "yol": (["", "Otomatik Gönder", "WhatsApp Web ile Gönder"], [
+            ["Bağlantı", "İşletmenizin WhatsApp Business hesabı, bir kez kurulur", "Gerekmez; kendi WhatsApp'ınız"],
+            ["Gönderme", "Program hepsini sırayla gönderir", "Sıradaki kişiye geçer, her birinde Gönder'e siz basarsınız"],
+            ["Ekstre PDF'i", "İletiye ekli gider", "İndirilir, sohbete siz sürüklersiniz"],
+            ["Sınır", "24 saatte en çok 250 kişi; kalanlar ertesi gün kendiliğinden gider", "Kişiler tek tek, sırayla açılır"],
+            ["İleti ücreti", "Meta, işletmenizin Meta hesabından alır", "Ücretsiz"]]),
+        "ek_baslik": "Yalnız bilgilendirme iletisi gider",
+        "ek": "Otomatik gönderimle iki tür ileti gider: hesap ekstresi ve ödeme hatırlatması. Kampanya, reklam ya da toplu tanıtım mesajı gönderilmez; program bunun için uygun değildir. İletiler Meta'nın resmî WhatsApp Business altyapısından, kendi numaranızla çıkar.",
+        "sss": [
+            ("Müşterim ne görür?", "Firmanızın adını, ekstrenin dönemini ve dönem sonu bakiyesini yazan kısa bir ileti ile ekinde PDF ekstresini görür. Kendi WhatsApp'ında açar, bir şey kurması gerekmez."),
+            ("Kullandığım cep numarasıyla bağlanabilir miyim?", "Elle Bağla yolunda numara telefondaki WhatsApp'ta kayıtlı olmamalıdır; örneğin sabit hattınızı kullanabilirsiniz. Bağlantı kurmadan göndermek isterseniz WhatsApp Web yolu kendi numaranızla çalışır."),
+            ("Bağlantıyı kurarken yardım alabilir miyim?", "Adımlar kullanım kılavuzunda sırayla yazılıdır. Takılırsanız Teknik Destek ve Satın Alımlar İçin: <a href=\"tel:+905367715055\">0536 771 50 55</a>."),
+            ("250'den çok müşterim var, ne olur?", "Hepsini seçebilirsiniz. İlk 250 kişiden sonrakiler bekler ve ertesi gün kendiliğinden gönderilir; yeniden seçmeniz gerekmez."),
+            ("Numarası yanlış olan müşteriye ne olur?", "İleti ulaşmazsa Gönderimler'de Başarısız yazar ve nedenini görürsünüz. Numarayı cari kartında düzeltip o kişiye yeniden gönderirsiniz."),
+            ("Ekstreyi WhatsApp dışında da verebilir miyim?", "Evet. Aynı ekstre cari kartından PDF ya da Excel olarak iner; yazdırabilir ya da e-postanıza ekleyebilirsiniz."),
+        ],
+        "rehber": "cari-ekstresi-whatsapptan-nasil-gonderilir",
+        "sektor": "on-muhasebe-programi",
+    },
+}
+
 REHBER = {
     "excelde-cari-takip-nasil-yapilir": {
         "kisa": "Excel'de cari takip", "sablon": "cari-takip", "sektor": "on-muhasebe-programi",
@@ -285,6 +331,30 @@ REHBER = {
             ("l", ["<b>Ad farklı yazılmıştır.</b> “Kaya Mobilya” ile sonunda boşluk olan “Kaya Mobilya ” Excel için iki ayrı caridir. Cari Adı sütununa <b>Veri → Veri Doğrulama → Liste</b> ile açılır liste koyun.", "<b>Tutar metin olarak yazılmıştır.</b> “1.500 TL” yazarsanız toplama girmez. Yalnız sayıyı yazın, para biçimini hücreye verin.", "<b>Tahsilat yanlış sütundadır.</b> Borç sütununa yazılan tahsilat bakiyeyi iki katı bozar.", "<b>Formülün aralığı kısadır.</b> E2:E500 yazdıysanız 501. satır görünmez. Yukarıdaki gibi bütün sütunu kullanın."]),
             ("h", "Excel nereye kadar yeter?"),
             ("p", "Listeyi tek kişi tutuyorsa ve ayda birkaç yüz hareket varsa Excel yeter. Aynı dosyayı iki kişi açtığında, silinen satırı kimin sildiğini bulmak gerektiğinde ya da satışın stoktan da düşmesi istendiğinde bir programa geçmek daha az yorar."),
+        ],
+    },
+    "cari-ekstresi-whatsapptan-nasil-gonderilir": {
+        "tarih": "2027-01-02",
+        "kisa": "WhatsApp'tan ekstre", "sablon": "cari-takip", "sektor": "on-muhasebe-programi",
+        "baslik": "Cari Ekstresi WhatsApp'tan Nasıl Gönderilir? Mesaj Örnekleri", "h1": "Cari ekstresi WhatsApp'tan nasıl gönderilir?",
+        "aciklama": "Excel'deki cari ekstreyi PDF yapıp WhatsApp'tan gönderme, hazır ekstre ve ödeme hatırlatma mesajı örnekleri, çok müşteriye toplu göndermenin yolu.",
+        "ozet": "Ekstreyi dönemiyle birlikte PDF yapın, bakiyeyi iletiye de yazın. Birkaç müşteriye elle, çok müşteriye toplu gönderin.",
+        "govde": [
+            ("h", "1. Ekstreyi PDF yapın"),
+            ("p", "Excel'de hareket listenizi tek müşteriye süzün: başlık satırını seçip <b>Veri → Filtre</b> deyin, cari adını işaretleyin. Sonra <b>Dosya → Dışarı Aktar → PDF/XPS Belgesi Oluştur</b> ile kaydedin. Excel dosyasının kendisini göndermeyin; içinde öbür müşterilerin satırları da durur, süzgeç onları yalnız gizler."),
+            ("p", "Dosya adını anlaşılır verin: <b>Ahmet Yılmaz Aralık 2026 Ekstre.pdf</b>. Müşteri aylar sonra aradığında sohbette bulur."),
+            ("h", "2. İletiye dönemi ve bakiyeyi yazın"),
+            ("p", "Herkes eki açmaz. Dönem, bakiye ve bakiyenin yönü iletide de yazsın:"),
+            ("k", "Sayın Ahmet Yılmaz, 01.12.2026 – 31.12.2026 dönemine ait hesap ekstreniz ektedir. Dönem sonu bakiyeniz 1.250,00 TL borçtur. Farklı bir kaydınız varsa bize yazabilirsiniz. Örnek Ticaret"),
+            ("h", "Ödeme hatırlatma mesajı örnekleri"),
+            ("p", "Hatırlatmada üç bilgi yeter: vade, tutar, toplam bakiye. Ödeme aynı gün yapılmış olabilir; bunu söyleyen bir cümle gereksiz tartışmayı önler."),
+            ("k", "<b>Vadesi yaklaşan:</b> Sayın Ahmet Yılmaz, 15.01.2027 vadeli 2.500,00 TL ödemenizi hatırlatmak isteriz. İyi günler dileriz. Örnek Ticaret"),
+            ("k", "<b>Vadesi geçen:</b> Sayın Ahmet Yılmaz, 15.12.2026 vadeli 2.500,00 TL ödemeniz görünmektedir. Güncel bakiyeniz 7.500,00 TL. Ödeme yaptıysanız bu mesajı dikkate almayınız. Örnek Ticaret"),
+            ("h", "Gönderirken dikkat edin"),
+            ("l", ["<b>Gruba yazmayın.</b> Borç bilgisi yalnız ilgili kişiye gider.", "<b>Numarayı kontrol edin.</b> Yanlış numaraya giden ekstre, bir müşterinizin hesabını başkasına gösterir.", "<b>İstemeyene yazmayın.</b> “Bana WhatsApp'tan göndermeyin” diyeni listenizde işaretleyin.", "<b>Aydınlatma metniniz olsun.</b> Müşterinizin telefonunu ve hesap bilgisini işlediğinizi KVKK aydınlatma metninizle bildirin.", "<b>Aynı ekstreyi iki kez göndermeyin.</b> Kime, hangi ay için gönderdiğinizi bir sütunda tutun."]),
+            ("h", "Elli müşteriye nasıl gönderilir?"),
+            ("p", "Yukarıdaki yol bir müşteri için birkaç dakika sürer. Her ay onlarca cariye ekstre gönderiyorsanız süzme, PDF'e çevirme, doğru sohbeti bulma ve kime gittiğini işaretleme işi uzar; yanlış dosyayı yanlış kişiye ekleme riski de büyür."),
+            ("p", "Destek Ofis'te carileri listeden seçip dönemi belirlersiniz; program her birinin ekstresini ayrı PDF yapar, iletiye ekleyip gönderir ve kimin aldığını yazar. Ayrıntısı: <a href=\"/whatsapp-toplu-ekstre-gonderme\">WhatsApp'tan toplu cari ekstre gönderme</a>."),
         ],
     },
     "excelde-taksit-takibi-nasil-yapilir": {
