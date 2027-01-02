@@ -10,13 +10,19 @@ import os
 
 import openpyxl
 
-from icerik import REHBER, SABLON, SEKTOR
+from icerik import OZELLIK, REHBER, SABLON, SEKTOR
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web")
 SITE = "https://destekofis.net"
 TARIH = "2026-12-27"  # içerik değişince güncellenir (sitemap lastmod ve yazı tarihi)
 AY = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"]
-TARIH_YAZI = f"{int(TARIH[8:])} {AY[int(TARIH[5:7]) - 1]} {TARIH[:4]}"
+# Sonradan eklenen ya da metni değişen sayfalar; öbürleri TARIH'i kullanır.
+DEGISEN = {"": "2027-01-02", "rehber": "2027-01-02", "okul-servisi-programi": "2027-01-02", "sigorta-acente-programi": "2027-01-02",
+           **{yol: o["tarih"] for yol, o in OZELLIK.items()}, **{"rehber/" + ad: r["tarih"] for ad, r in REHBER.items() if "tarih" in r}}
+
+
+def tarih_yazi(t):
+    return f"{int(t[8:])} {AY[int(t[5:7]) - 1]} {t[:4]}"
 
 
 def e(metin, quote=True):
@@ -61,6 +67,7 @@ UST = """<!doctype html>
       </a>
       <nav class="nav-links" id="navLinks" aria-label="Ana menü">
         <a href="/#ozellikler">Özellikler</a>
+        <a href="/whatsapp-toplu-ekstre-gonderme">WhatsApp Ekstre</a>
         <a href="/#sektorler">Sektörler</a>
         <a href="/sablonlar">Excel şablonları</a>
         <a href="/rehber">Rehber</a>
@@ -87,7 +94,7 @@ ALT = """
     <div class="container footer-inner">
       <a href="/" class="brand"><img src="/assets/favicon.svg" alt="" width="26" height="26"><span>Destek Ofis</span></a>
       <p>© <span id="year">2026</span> Destek Ofis. Tüm hakları saklıdır.<br><span class="footer-support">Teknik Destek ve Satın Alımlar İçin: <a href="tel:+905367715055">0536 771 50 55</a></span><br><span class="footer-legal">Destek Ofis, UĞUR ÇETİN şahıs işletmesidir · Kumköprü Mah. Halıköy Sk. No:4/9 42290 Karatay / Konya / Türkiye</span></p>
-      <nav aria-label="Alt menü"><a href="/sablonlar">Excel şablonları</a><a href="/rehber">Rehber</a><a href="/#demo">Demo</a><a href="/#iletisim">İletişim</a><a href="/kvkk">KVKK Aydınlatma Metni</a><a href="/gizlilik">Gizlilik Politikası</a><a href="/veri-silme">Veri Silme</a></nav>
+      <nav aria-label="Alt menü"><a href="/whatsapp-toplu-ekstre-gonderme">WhatsApp'tan toplu ekstre</a><a href="/sablonlar">Excel şablonları</a><a href="/rehber">Rehber</a><a href="/#demo">Demo</a><a href="/#iletisim">İletişim</a><a href="/kvkk">KVKK Aydınlatma Metni</a><a href="/gizlilik">Gizlilik Politikası</a><a href="/veri-silme">Veri Silme</a></nav>
     </div>
   </footer>
 
@@ -149,6 +156,101 @@ def deneme(baslik):
       </div>
     </section>
 """
+
+
+WA_ORNEK = """<figure class="wa-gorsel">
+          <div class="wa-mock" role="img" aria-label="Örnek ileti: firmanızdan giden WhatsApp mesajında müşterinin PDF ekstresi ekli, altında dönem ve bakiye yazıyor; yanda gönderilen kişilerin durumu">
+            <div class="wa-ileti">
+              <div class="wa-dosya"><i>PDF</i><span><b>Ahmet Yılmaz Ekstre.pdf</b><small>1 sayfa</small></span></div>
+              <p>Sayın Ahmet Yılmaz, Örnek Ticaret Ltd. Şti. firmasındaki cari hesabınızın 01.12.2026 – 31.12.2026 dönemine ait ekstresi ektedir. Dönem sonu bakiyesi: 1.250,00 TL (borç). İyi günler dileriz.</p>
+              <small>09.12 <em>✓✓</em></small>
+            </div>
+            <div class="wa-liste">
+              <div class="wa-ust"><b>Gönderimler</b><span>Geçen Ay · 4 kişi</span></div>
+              <div><span>Ahmet Yılmaz</span><i class="wa-ok">Okundu</i></div>
+              <div><span>Ayşe Demir</span><i class="wa-ok">Teslim Edildi</i></div>
+              <div><span>Kaya Mobilya</span><i class="wa-ok">Teslim Edildi</i></div>
+              <div><span>Burak Çelik</span><i class="wa-bilgi">Gönderildi</i></div>
+            </div>
+          </div>
+          <figcaption>Temsili görünüm; kişiler, firma ve tutarlar uydurmadır.</figcaption>
+        </figure>"""
+
+
+def ozellikler():
+    for yol, o in OZELLIK.items():
+        rh, sk = REHBER[o["rehber"]], SEKTOR[o["sektor"]]
+        kartlar = lambda liste: "\n".join(f'          <article class="card"><h3>{e(b)}</h3><p>{m}</p></article>' for b, m in liste)
+        adimlar = "\n".join(f'          <article class="card step"><span class="step-no">{i:02d}</span><h3>{e(b)}</h3><p>{m}</p></article>' for i, (b, m) in enumerate(o["adimlar"], 1))
+        sss = "\n".join(f"          <details>\n            <summary>{e(q)}</summary>\n            <p>{a}</p>\n          </details>" for q, a in o["sss"])
+        kaydet(yol, o["baslik"], o["aciklama"], [(o["kisa"], yol)], f"""  <main>
+    <section class="ic-hero">
+      <div class="container wa-grid">
+        <div>
+          {{gez}}
+          <h1>{e(o["h1"])}</h1>
+          <p class="lead">{o["giris"]}</p>
+          <div class="cta-row">
+            <a href="/#indir" class="btn btn-primary btn-lg">Ücretsiz demoyu indir</a>
+            <a href="/#iletisim" class="btn btn-ghost btn-lg">Bize ulaşın</a>
+          </div>
+        </div>
+        {WA_ORNEK}
+      </div>
+    </section>
+
+    <section class="section ic-bolum">
+      <div class="container">
+        <div class="section-head"><h2>{e(o["adimlar_baslik"])}</h2></div>
+        <div class="steps dort">
+{adimlar}
+        </div>
+      </div>
+    </section>
+
+    <section class="section ic-bolum">
+      <div class="container">
+        <div class="section-head"><h2>{e(o["isler_baslik"])}</h2></div>
+        <div class="sectors isler">
+{kartlar(o["isler"])}
+        </div>
+      </div>
+    </section>
+
+    <section class="section ic-bolum">
+      <div class="container">
+        <div class="section-head"><h2>{e(o["yol_baslik"])}</h2></div>
+{tablo(*o["yol"]).replace('class="ornek"', 'class="ornek sarili"')}
+      </div>
+    </section>
+
+    <section class="section trust ic-bolum">
+      <div class="container trust-inner">
+        <div class="trust-copy"><h2>{e(o["ek_baslik"])}</h2></div>
+        <p class="sub ek-metin">{o["ek"]}</p>
+      </div>
+    </section>
+
+    <section class="section ic-bolum">
+      <div class="container narrow">
+        <div class="section-head"><h2>Sık sorulanlar</h2></div>
+        <div class="faq">
+{sss}
+        </div>
+      </div>
+    </section>
+
+    <section class="section ic-bolum">
+      <div class="container">
+        <div class="sectors iki">
+{kart("/rehber/" + o["rehber"], rh["h1"], rh["ozet"], "Rehber")}
+{kart("/" + o["sektor"], sk["h1"], sk["aciklama"], "Program")}
+        </div>
+      </div>
+    </section>
+
+{deneme("Kendi carilerinizle deneyin")}  </main>
+""")
 
 
 def sektorler():
@@ -330,6 +432,7 @@ def sablonlar():
 def rehberler():
     for ad, r in REHBER.items():
         yol = "rehber/" + ad
+        tarih = DEGISEN.get(yol, TARIH)
         p = []
         for b in r["govde"]:
             k = b[0]
@@ -353,22 +456,22 @@ def rehberler():
       <div class="container narrow yazi">
         {{gez}}
         <h1>{e(r["h1"])}</h1>
-        <p class="tarih">Destek Ofis · <time datetime="{TARIH}">{TARIH_YAZI}</time></p>
+        <p class="tarih">Destek Ofis · <time datetime="{tarih}">{tarih_yazi(tarih)}</time></p>
         <div class="box"><p><b>Kısaca:</b> {e(r["ozet"])}</p></div>
 {chr(10).join(p)}
-        <p class="tablo-not">Formüller Türkçe Excel içindir. İngilizce Excel'de işlev adları ve ayırıcı (; yerine ,) farklıdır. Örnek ad ve tutarlar uydurmadır.</p>
+        <p class="tablo-not">{"Formüller Türkçe Excel içindir. İngilizce Excel'de işlev adları ve ayırıcı (; yerine ,) farklıdır. " if any(b[0] == "f" for b in r["govde"]) else ""}Örnek ad ve tutarlar uydurmadır.</p>
       </div>
     </article>
     <section class="section ic-bolum">
       <div class="container">
         <div class="sectors iki">
-{kart("/sablonlar/" + r["sablon"], sb["h1"], "Bu yazıdaki hesabın hazır hâli. " + sb["giris"], "Ücretsiz şablon")}
+{kart("/sablonlar/" + r["sablon"], sb["h1"], ("Bu yazıdaki hesabın hazır hâli. " if any(b[0] == "f" for b in r["govde"]) else "") + sb["giris"], "Ücretsiz şablon")}
 {kart("/" + r["sektor"], sk["h1"], sk["aciklama"], "Program")}
         </div>
       </div>
     </section>
   </main>
-""", {"@type": "Article", "headline": r["h1"], "description": r["aciklama"], "inLanguage": "tr", "datePublished": TARIH, "dateModified": TARIH, "image": SITE + "/assets/og.png", "author": kurum, "publisher": kurum})
+""", {"@type": "Article", "headline": r["h1"], "description": r["aciklama"], "inLanguage": "tr", "datePublished": tarih, "dateModified": tarih, "image": SITE + "/assets/og.png", "author": kurum, "publisher": kurum})
     kartlar = "\n".join(kart("/rehber/" + a, r["h1"], r["ozet"], "Rehber") for a, r in REHBER.items())
     kaydet("rehber", "Rehber: Excel'de Cari, Taksit ve Kira Takibi", "Excel'de cari hesap, taksit, kira, servis ücreti ve geciken alacak takibi. Formülleri tek tek açıklanmış, örnekli Türkçe anlatımlar.", [("Rehber", "rehber")], f"""  <main>
     <section class="ic-hero">
@@ -390,10 +493,11 @@ def rehberler():
 
 
 if __name__ == "__main__":
+    ozellikler()
     sektorler()
     sablonlar()
     rehberler()
-    url = [("", TARIH)] + [(s, TARIH) for s in SAYFALAR] + [("indir/DestekOfis-Kullanim-Kilavuzu.pdf", None), ("kvkk", None), ("gizlilik", None), ("veri-silme", None)]
+    url = [(s, DEGISEN.get(s, TARIH)) for s in [""] + SAYFALAR] + [("indir/DestekOfis-Kullanim-Kilavuzu.pdf", None), ("kvkk", None), ("gizlilik", None), ("veri-silme", None)]
     with open(os.path.join(WEB, "sitemap.xml"), "w", encoding="utf-8", newline="\n") as f:
         f.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n')
         for y, t in url:

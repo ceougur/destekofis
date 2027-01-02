@@ -553,6 +553,38 @@ ul { margin: 0; padding: 0; list-style: none; }
   .mobile-visual { max-width: 400px; }
 }
 
+/* ---------- WhatsApp'tan toplu ekstre ---------- */
+.wa-band { padding-top: 40px; }
+.wa-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
+.wa-grid > *, .mobile-grid > * { min-width: 0; }
+.wa-grid .cta-row { justify-content: flex-start; }
+.wa-gorsel { margin: 0; justify-self: center; width: 100%; max-width: 480px; }
+.wa-gorsel figcaption { margin-top: 14px; font-size: 13px; color: var(--faint); }
+.wa-mock { padding: 24px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--primary-soft); box-shadow: var(--shadow); }
+.wa-ileti { margin-left: 32px; padding: 10px 12px 8px; border-radius: 14px 4px 14px 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
+.wa-dosya { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; background: var(--bg-soft); }
+.wa-dosya i { flex: none; padding: 9px 7px; border-radius: 7px; background: #c0392b; color: #fff; font-size: 12px; font-style: normal; font-weight: 700; line-height: 1; }
+.wa-dosya span { display: grid; min-width: 0; }
+.wa-dosya b { overflow: hidden; font-size: 15px; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; }
+.wa-dosya small { font-size: 13px; color: var(--faint); }
+.wa-ileti p { margin: 10px 2px 0; font-size: 15px; line-height: 1.5; color: var(--text); }
+.wa-ileti > small { display: block; margin-top: 4px; font-size: 12px; text-align: right; color: var(--faint); }
+.wa-ileti em { font-style: normal; color: var(--accent); }
+.wa-liste { margin: 18px 32px 0 0; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); font-size: 14px; }
+.wa-liste > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; border-top: 1px solid var(--border); color: var(--text); }
+.wa-liste .wa-ust { border-top: 0; background: var(--surface-2); }
+.wa-ust span { font-size: 13px; color: var(--faint); }
+.wa-liste i { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.wa-ok { background: var(--ok-bg); color: var(--ok); }
+.wa-bilgi { background: var(--info-bg); color: var(--info); }
+.steps.dort { grid-template-columns: repeat(4, 1fr); }
+.ornek.sarili td { white-space: normal; }
+@media (max-width: 640px) { .ornek.sarili { min-width: 0; font-size: 13px; line-height: 1.45; } .ornek.sarili th, .ornek.sarili td { padding: 10px 8px; white-space: normal; } }
+@media (max-width: 1024px) { .steps.dort { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 860px) { .wa-grid { grid-template-columns: 1fr; gap: 36px; } .wa-gorsel { justify-self: start; } }
+@media (max-width: 640px) { .steps.dort { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .wa-mock { padding: 16px; } .wa-ileti { margin-left: 12px; } .wa-liste { margin-right: 12px; } }
+
 /* ---------- Mali raporlar ---------- */
 .reports-band { background: var(--bg-soft); border-block: 1px solid var(--border); }
 .reports-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 56px; align-items: center; }
